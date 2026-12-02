@@ -1,0 +1,1133 @@
+<!doctype html>
+<html lang="zh-Hant" data-lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>SynthID-Text：可擴展的 LLM 輸出浮水印 · 論文導讀</title>
+<!-- synthid.html — walkthrough of Dathathri et al., "Scalable watermarking for identifying large language model outputs" (Nature 634, 2024; CC BY 4.0).
+     Layout follows LUNA/web/luna_v3.html: formulas in a left pane, prose + widgets on the right, bilingual (中文 default, EN toggle).
+     One running example: the paper's Fig. 2 ("… my favourite tropical fruit is" → mango / lychee / papaya / durian).
+     Every widget uses toy data (badge TOY); only the paper's settings and reported numbers are real.
+     Widget <-> formula links: an element with data-link="k" lights up every element whose data-link contains k, including formula terms written as \htmlData{link=k}{…}. -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" onload="window.__katexReady&&window.__katexReady()"></script>
+<style>
+:root{
+  --ground:#080B12; --surface:#0F141E; --surface-2:#161D2B; --sunk:#0B0F17;
+  --ink:#E7EBF3; --ink-2:#AEB7CA; --muted:#7C869C; --rule:#232B3B;
+  --accent:#8CB8FF; --accent-2:#C2B4FF; --accent-soft:#16233D;
+  --warm:#F4C26B; --warm-soft:#2A2314; --good:#5FD3A0; --bad:#FF7B8B;
+  --shadow:0 1px 2px rgba(0,0,0,.5),0 12px 32px -14px rgba(0,0,0,.7);
+  --sans:system-ui,-apple-system,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+  --mono:ui-monospace,"SFMono-Regular",Consolas,"Courier New",monospace;
+  --bar-h:96px;
+}
+*{box-sizing:border-box}
+html{scroll-padding-top:calc(var(--bar-h) + 10px)}
+body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.75;-webkit-font-smoothing:antialiased}
+:root[data-lang="zh"] body{line-height:1.85}
+:root[data-lang="zh"] [lang="en"]{display:none}
+:root:not([data-lang="zh"]) [lang="zh"]{display:none}
+a{color:var(--accent)}
+strong{font-weight:600;color:var(--ink)}
+code{font-family:var(--mono);font-size:.86em;background:var(--surface-2);padding:1px 5px;border-radius:4px}
+p{margin:0 0 14px}
+/* bar */
+.bar{position:sticky;top:0;z-index:50;background:var(--ground);border-bottom:1px solid var(--rule)}
+.bar-in{max-width:1760px;margin:0 auto;padding:9px clamp(14px,2vw,36px);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mark{font-weight:700;font-size:15px;display:flex;align-items:center;gap:9px;margin-right:auto}
+.btn{font-family:var(--sans);font-size:12px;font-weight:600;padding:5px 12px;border:1px solid var(--rule);border-radius:999px;background:var(--surface);color:var(--ink-2);cursor:pointer;text-decoration:none;display:inline-block;line-height:1.5}
+.btn:hover{border-color:var(--accent);color:var(--ink)}
+.btn.primary{border-color:var(--accent);color:var(--accent)}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:999px;overflow:hidden;background:var(--surface);flex-wrap:wrap}
+.seg button{font-family:var(--sans);font-size:12px;font-weight:600;padding:5px 12px;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#0A1020}
+.toc{display:flex;align-items:center;gap:6px;max-width:1760px;margin:0 auto;overflow-x:auto;padding:0 clamp(14px,2vw,36px) 9px;scrollbar-width:none}
+.toc a{flex:none;display:flex;gap:7px;align-items:center;white-space:nowrap;border-radius:999px;padding:4px 10px;font-size:12px;color:var(--ink-2);text-decoration:none;border:1px solid transparent}
+.toc a>span:first-child{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.toc a:hover{background:var(--surface-2);color:var(--ink)}
+.toc a.on{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+.toc a.on>span:first-child{color:var(--accent)}
+/* shell: formula pane + main */
+.shell{max-width:1180px;margin:0 auto;padding:0 clamp(16px,3vw,40px)}
+.fpane,.split{display:none}
+@media(min-width:1100px){
+  .shell{display:grid;grid-template-columns:minmax(0,var(--split,42fr)) 18px minmax(0,var(--rest,58fr));gap:0;max-width:1760px;padding-inline:clamp(14px,2vw,36px)}
+  .shell>main{padding-left:clamp(8px,1.4vw,24px)}
+  .fpane{display:block;position:sticky;top:var(--bar-h);align-self:start;height:calc(100vh - var(--bar-h));overflow-y:auto;overscroll-behavior:contain;padding:14px 8px 45vh 4px}
+  .fx-slot{display:none}
+  /* the divider between formulas and report: drag, arrow keys, double-click to reset */
+  .split{display:block;position:sticky;top:var(--bar-h);align-self:start;height:calc(100vh - var(--bar-h));cursor:col-resize;touch-action:none;outline:none}
+  .split::before{content:'';position:absolute;left:8px;top:0;bottom:0;width:1px;background:var(--rule);transition:background .15s,box-shadow .15s}
+  .split::after{content:'';position:absolute;left:5px;top:50%;width:7px;height:44px;margin-top:-22px;border-radius:4px;background:var(--surface-2);border:1px solid var(--rule);box-sizing:border-box;transition:background .15s,border-color .15s}
+  .split:hover::before,.split:focus-visible::before,.split.drag::before{background:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+  .split:hover::after,.split:focus-visible::after,.split.drag::after{background:var(--accent);border-color:var(--accent)}
+  .split.drag{z-index:60;will-change:transform}
+  .split.drag::before{width:2px;left:7px}
+  body.splitting{cursor:col-resize;user-select:none}
+  /* everything in the formula pane scales with the pane's width (cqi = 1% of it), so dragging the divider enlarges formulas and symbol tables */
+  .fpane{container-type:inline-size}
+  .fpane .fg{font-size:clamp(13px,2.9cqi,30px)}
+  .fpane .fp-hint{font-size:clamp(12px,1.9cqi,18px)}
+  .fpane .fg-head{font-size:1.05em}
+  .fpane .fg-head b{font-size:.85em}
+  .fpane .fx-title{font-size:.95em}
+  .fpane .fx-title span{font-size:.8em}
+  .fpane .fx-role{font-size:.95em}
+  .fpane .katex{font-size:1.2em}
+  .fpane .sym-details summary{font-size:.9em}
+  .fpane .sym-table{font-size:.95em}
+  .fpane .sym-table th{font-size:.75em}
+  .fpane .sym-table .katex{font-size:1.1em}
+}
+main{min-width:0}
+.fp-hint{margin:0 0 8px;font-size:12px;line-height:1.6;color:var(--muted)}
+/* formula groups */
+.fg{position:relative;margin:10px 0;border:1px solid var(--rule);border-radius:9px;background:var(--surface);transition:opacity .2s,border-color .2s}
+.fpane .fg{opacity:.55}
+.fpane .fg:hover,.fpane .fg.on{opacity:1}
+.fpane .fg.on{border-color:var(--accent)}
+.fg-head{position:sticky;top:-14px;z-index:2;display:flex;align-items:center;gap:9px;padding:8px 12px;border-bottom:1px solid var(--rule);border-radius:9px 9px 0 0;background:var(--surface);color:var(--ink);text-decoration:none;font-weight:650;font-size:14px}
+.fg-head b{font:700 12px var(--mono);color:var(--accent)}
+.fg-head:hover{color:var(--accent)}
+.fg-body{padding:4px 12px 10px}
+.fx-step{margin:4px 0;padding:8px 8px 8px 10px;border-left:3px solid transparent;border-radius:0 6px 6px 0;cursor:pointer}
+.fx-step:hover{background:color-mix(in srgb,var(--surface-2) 60%,transparent)}
+.fx-step.active{border-left-color:var(--warm);background:var(--surface-2)}
+.fx-title{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.fx-title span{font-family:var(--mono);font-size:11px;color:var(--muted);margin-right:7px}
+.fx-step.active .fx-title span{color:var(--warm)}
+.fx-item{margin:4px 0;padding:6px 10px;background:var(--sunk);border:1px solid var(--rule);border-radius:6px;overflow-x:auto;overscroll-behavior-x:contain}
+.fx-role{margin:4px 0 0;font-size:13px;line-height:1.65;color:var(--ink-2)}
+.tex{display:block;padding:2px 0}
+.tex-fallback{font-family:var(--mono);font-size:12.5px;color:var(--ink-2);white-space:pre-wrap;overflow-wrap:anywhere}
+.katex{color:var(--ink);font-size:1.08em}
+.katex-display{margin:.25em 0}
+.fx-slot .fg{margin:0 0 20px}
+.sym-details{margin:6px 0 0;font-size:12.5px}
+.sym-details summary{cursor:pointer;color:var(--accent);font-size:12px;font-weight:600;padding:2px 0}
+.sym-details summary small{color:var(--muted);font-weight:400}
+.sym-table{width:100%;margin:4px 0 2px;border-collapse:collapse;font-size:12.5px;line-height:1.5}
+.sym-table th{padding:3px 8px;font-size:10px;letter-spacing:.08em;color:var(--muted);background:none;border-bottom:1px solid var(--rule)}
+.sym-table td{padding:4px 8px;vertical-align:middle;border-bottom:1px dashed var(--rule);color:var(--ink-2)}
+.sym-table tr:last-child td{border-bottom:0}
+.sym-table td:first-child{width:1%;white-space:nowrap}
+.sym-table .katex{font-size:1.05em}
+/* link highlighting: one colour per linked quantity */
+.katex [data-link]{color:var(--lk,var(--warm));cursor:pointer;border-radius:3px}
+.katex [data-link].hot{background:color-mix(in srgb,var(--lk,#F4C26B) 26%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--lk,#F4C26B) 55%,transparent)}
+.ctrl-row.hot,.barrow.hot,.tok.hot,.score.hot,.gcell.hot{outline:2px solid var(--lk,var(--warm));outline-offset:2px;border-radius:5px}
+svg .hot{stroke:var(--lk,#F4C26B)!important;stroke-width:2.4px!important;filter:drop-shadow(0 0 4px var(--lk,#F4C26B))}
+svg text.hot{fill:var(--lk,#F4C26B)!important;stroke:none!important;filter:none}
+/* type */
+.eyebrow{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
+h1{font-weight:800;font-size:clamp(30px,4.2vw,50px);line-height:1.1;letter-spacing:-.02em;margin:0 0 16px;background:linear-gradient(120deg,#fff 10%,var(--accent) 60%,var(--accent-2));-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{font-weight:650;font-size:clamp(21px,2.4vw,27px);line-height:1.3;margin:0 0 4px}
+h3{font-weight:600;font-size:16px;margin:20px 0 6px}
+.lede{font-size:clamp(16.5px,1.7vw,19px);line-height:1.75;color:var(--ink-2)}
+section{padding-block:44px;border-top:1px solid var(--rule)}
+section.hero{border-top:0;padding-top:clamp(30px,4vw,54px)}
+.sec-head{display:flex;gap:16px;align-items:flex-start;margin:0 0 18px}
+.sec-num{font-family:var(--mono);font-size:clamp(28px,3.2vw,42px);font-weight:700;line-height:1;color:var(--accent);opacity:.55;min-width:1.5em}
+.sec-sub{color:var(--muted);font-size:15px;margin:2px 0 0}
+.stage-tag{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--accent-2);border:1px solid var(--accent-2);border-radius:3px;padding:0 6px;margin-left:8px;vertical-align:middle;font-weight:600;white-space:nowrap}
+.col ul,.col ol{margin:0 0 14px;padding-left:22px}
+.col li{margin:3px 0}
+.note{font-size:14px;color:var(--ink-2)}
+/* config chips */
+.cfg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);border-radius:8px;overflow:hidden;margin:22px 0 0}
+@media(max-width:800px){.cfg{grid-template-columns:1fr 1fr}}
+.cfg a{display:block;text-decoration:none;color:inherit;background:var(--surface);padding:10px 13px}
+.cfg a:hover{background:var(--surface-2)}
+.cfg .k{font-size:10.5px;font-weight:600;letter-spacing:.06em;color:var(--muted);margin:0}
+.cfg .v{font-size:14.5px;margin:2px 0 0;color:var(--ink)}
+.cfg .v b{color:var(--accent);font-family:var(--mono)}
+.hero-example{background:var(--surface);border:1px solid var(--rule);border-left:3px solid var(--warm);border-radius:0 8px 8px 0;padding:10px 14px}
+/* figures */
+.figure{margin:18px 0 24px;background:var(--surface);border:1px solid var(--rule);border-radius:10px;box-shadow:var(--shadow);overflow:hidden}
+.fig-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--rule)}
+.fig-title{margin:0;font-weight:600;font-size:14.5px}
+.fig-note{margin:0;flex-basis:100%;order:3;font-size:12.5px;color:var(--muted)}
+.badge{margin-left:auto;font:700 10px var(--mono);letter-spacing:.08em;color:var(--warm);border:1px solid #7A6230;border-radius:3px;padding:1px 6px}
+.badge.real{color:var(--good);border-color:#2E6B52}
+.demo{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(260px,1fr)}
+@media(max-width:820px){.demo{grid-template-columns:1fr}}
+.demo-vis{padding:12px 14px;border-right:1px solid var(--rule);min-width:0}
+@media(max-width:820px){.demo-vis{border-right:0;border-bottom:1px solid var(--rule)}}
+.demo-side{padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.demo.wide{grid-template-columns:1fr}
+.demo.wide .demo-vis{border-right:0;border-bottom:1px solid var(--rule)}
+svg.stage{display:block;width:100%;height:auto}
+svg text{font-family:var(--mono)}
+.ctrls{display:flex;flex-direction:column;gap:8px}
+.ctrl-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:2px}
+.ctrl-lab{font-size:12.5px;color:var(--ink-2);min-width:7.5em}
+.ctrl-row input[type=range]{flex:1;min-width:110px;accent-color:var(--accent)}
+.ctrl-row input[type=text]{flex:1;min-width:120px;font:13px var(--mono);background:var(--sunk);color:var(--ink);border:1px solid var(--rule);border-radius:5px;padding:4px 8px}
+.kval{font:600 13px var(--mono);color:var(--warm);min-width:3em;text-align:right}
+.btns{display:flex;gap:6px;flex-wrap:wrap}
+.scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px}
+.score{background:var(--surface-2);border-radius:6px;padding:7px 9px}
+.score-k{margin:0;font-size:10.5px;font-weight:600;letter-spacing:.05em;color:var(--muted)}
+.score-v{margin:0;font:700 17px var(--mono);color:var(--ink)}
+.score-n{margin:0;font-size:11px;color:var(--muted);line-height:1.4}
+.legend{display:flex;gap:16px;flex-wrap:wrap;padding:8px 14px;border-top:1px solid var(--rule);font-size:12px;color:var(--ink-2)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+/* bars */
+.bars{display:flex;flex-direction:column;gap:6px}
+.barrow{display:grid;grid-template-columns:72px 1fr 58px;gap:8px;align-items:center;font-family:var(--mono);font-size:12.5px;padding:1px 2px}
+.barrow .w{color:var(--ink)}
+.barrow .b{height:14px;background:var(--surface-2);border-radius:3px;overflow:hidden;position:relative}
+.barrow .b i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:3px;transition:width .25s}
+.barrow .b i.ref{background:transparent;border-right:2px solid var(--ink-2);border-radius:0}
+.barrow .p{text-align:right;color:var(--ink-2)}
+/* tokens */
+.tok-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tok{font-family:var(--mono);font-size:13px;border:1px solid var(--rule);border-radius:5px;padding:3px 8px;background:var(--surface-2);color:var(--ink);line-height:1.5}
+.tok.win{border-color:var(--warm);color:var(--warm);background:var(--warm-soft)}
+.tok.next{border-style:dashed;border-color:var(--accent);color:var(--accent)}
+.tok.chg{text-decoration:underline wavy var(--accent-2)}
+.seedbox{font:600 15px var(--mono);color:var(--good);background:var(--sunk);border:1px solid var(--rule);border-radius:6px;padding:6px 10px;display:inline-block}
+/* tables */
+.tablewrap{overflow-x:auto;border:1px solid var(--rule);border-radius:6px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;padding:6px 11px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:10.5px;font-weight:600;letter-spacing:.06em;color:var(--muted);background:var(--surface-2);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.num{font-family:var(--mono);white-space:nowrap}
+.gtab td,.gtab th{text-align:center}
+.gtab td:first-child,.gtab th:first-child{text-align:left}
+.gcell{font:700 14px var(--mono);cursor:pointer}
+.gcell.one{color:var(--good)}
+.gcell.zero{color:var(--muted)}
+.gcell.sel{background:var(--warm-soft);color:var(--warm)}
+tr.colhi td.hi,th.hi{background:var(--accent-soft)}
+#tip{position:fixed;z-index:99;pointer-events:none;background:#000d;border:1px solid var(--rule);color:var(--ink);font-family:var(--mono);font-size:11.5px;line-height:1.5;padding:6px 9px;border-radius:5px;max-width:320px;display:none}
+.callout{background:var(--surface);border:1px solid var(--rule);border-left:3px solid var(--accent-2);border-radius:0 8px 8px 0;padding:10px 14px;margin:14px 0;font-size:14.5px;color:var(--ink-2)}
+.callout .h{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--accent-2);margin-bottom:2px}
+.callout.real{border-left-color:var(--good)}
+.callout.real .h{color:var(--good)}
+.busy{font-size:12px;color:var(--warm);min-height:1.2em;margin:0}
+footer{border-top:1px solid var(--rule);padding-block:28px 48px;font-size:12.5px;color:var(--muted)}
+*{scrollbar-width:thin;scrollbar-color:#2F3A50 transparent}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="bar" id="bar">
+<div class="bar-in">
+  <span class="mark"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="mg" x1="0" x2="1"><stop offset="0" stop-color="#8CB8FF"/><stop offset="1" stop-color="#C2B4FF"/></linearGradient></defs><path d="M4 5h16M4 10h10M4 15h13M4 20h7" stroke="url(#mg)" stroke-width="2.4" stroke-linecap="round" fill="none"/><circle cx="19" cy="18" r="3.2" fill="#F4C26B"/></svg><span lang="en">SynthID-Text walkthrough</span><span lang="zh">SynthID-Text 論文導讀</span></span>
+  <a class="btn" href="../notes/SynthID_翻譯.md"><span lang="en">Chinese translation</span><span lang="zh">中文翻譯</span></a>
+  <a class="btn" href="../notes/SynthID_概念與公式整理.md"><span lang="en">Concept notes</span><span lang="zh">概念與公式整理</span></a>
+  <div class="seg" role="group" aria-label="Language"><button id="lang-zh" type="button">中文</button><button id="lang-en" type="button">EN</button></div>
+</div>
+<nav class="toc" id="toc" aria-label="Contents">
+  <a href="#top"><span>·</span><span lang="en">Setup</span><span lang="zh">實驗設定</span></a>
+  <a href="#why"><span>00</span><span lang="en">Why watermark</span><span lang="zh">為什麼要浮水印</span></a>
+  <a href="#lm"><span>01</span><span lang="en">LLM distribution</span><span lang="zh">LLM 分布與熵</span></a>
+  <a href="#seed"><span>02</span><span lang="en">Random seed</span><span lang="zh">隨機種子</span></a>
+  <a href="#gval"><span>03</span><span lang="en">g-values</span><span lang="zh">g 值</span></a>
+  <a href="#tour"><span>04</span><span lang="en">Tournament</span><span lang="zh">錦標賽取樣</span></a>
+  <a href="#nodist"><span>05</span><span lang="en">Non-distortion</span><span lang="zh">無失真</span></a>
+  <a href="#detect"><span>06</span><span lang="en">Detection</span><span lang="zh">偵測與評分</span></a>
+  <a href="#spec"><span>07</span><span lang="en">Speculative sampling</span><span lang="zh">推測取樣</span></a>
+  <a href="#results"><span>08</span><span lang="en">Paper results</span><span lang="zh">論文結果</span></a>
+</nav>
+</header>
+<div id="tip"></div>
+
+<div class="shell">
+<aside class="fpane" id="fpane" aria-label="Formulas">
+  <p class="fp-hint"><span lang="en">Formulas for each unit. Coloured symbols match the same-coloured parts of the widget on the right; hover either side to link them. Using a widget brings its formula into view.</span><span lang="zh">每個單元的公式。有顏色的符號，和右邊互動圖同色的部分是同一個量；滑到任一邊都會互相標示。操作右邊的圖，左邊會捲到對應的公式。</span></p>
+</aside>
+<div class="split" id="split" role="separator" aria-orientation="vertical" tabindex="0" aria-controls="fpane"></div>
+
+<main>
+
+<!-- ============================ hero ============================ -->
+<section class="hero" id="top">
+  <p class="eyebrow"><span lang="en">Nature 634, 818–823 (2024) · formulas left, widgets right</span><span lang="zh">Nature 634, 818–823（2024）· 左邊公式、右邊互動圖</span></p>
+  <h1>Scalable watermarking for identifying<br>large language model outputs</h1>
+  <p class="lede"><span lang="en"><strong>SynthID-Text</strong> hides a statistical signature in LLM text by changing only <em>how the next token is sampled</em>. Anyone holding the key can later detect it from the text alone, without the model. It runs in Gemini today.</span><span lang="zh"><strong>SynthID-Text</strong> 只改「下一個 token 怎麼抽」，就在 LLM 的文字裡藏進一個統計特徵。持有金鑰的人之後只要拿到文字，不需要模型，就能偵測出來。它已經在 Gemini 上線。</span></p>
+  <p class="hero-example"><span lang="en"><b>Running example (paper, Fig. 2):</b> the text so far is “… my favourite tropical fruit is”. The model gives mango 0.50, lychee 0.30, papaya 0.15, durian 0.05. We follow how the watermark picks the next word, and how a detector later recognises it.</span><span lang="zh"><b>貫穿全頁的例子（論文圖 2）：</b>前文是「… my favourite tropical fruit is」，模型給 mango 0.50、lychee 0.30、papaya 0.15、durian 0.05。我們跟著看浮水印怎麼挑出下一個詞，以及偵測器之後怎麼認出它。</span></p>
+  <div class="cfg">
+    <a href="#lm"><p class="k"><span lang="en">Models</span><span lang="zh">受測模型</span></p><p class="v">Gemma 2B/7B-IT · Mistral 7B-IT</p></a>
+    <a href="#seed"><p class="k"><span lang="en">Seed window H</span><span lang="zh">種子視窗 H</span></p><p class="v"><b>4</b> <span lang="en">tokens</span><span lang="zh">個 token</span></p></a>
+    <a href="#tour"><p class="k"><span lang="en">Layers m · samples N</span><span lang="zh">層數 m · 每場人數 N</span></p><p class="v"><b>30</b> · <b>2</b></p></a>
+    <a href="#gval"><p class="k"><span lang="en">g-value distribution</span><span lang="zh">g 值分布</span></p><p class="v">Bernoulli(<b>0.5</b>)</p></a>
+    <a href="#nodist"><p class="k"><span lang="en">Non-distortion</span><span lang="zh">無失真等級</span></p><p class="v"><span lang="en">single-sequence (K = 1)</span><span lang="zh">單序列（K = 1）</span></p></a>
+    <a href="#detect"><p class="k"><span lang="en">Scoring</span><span lang="zh">評分函數</span></p><p class="v"><span lang="en">Bayesian</span><span lang="zh">貝氏</span></p></a>
+    <a href="#detect"><p class="k"><span lang="en">Metric</span><span lang="zh">指標</span></p><p class="v">TPR @ FPR = <b>1%</b></p></a>
+    <a href="#results"><p class="k"><span lang="en">Extra latency</span><span lang="zh">額外延遲</span></p><p class="v"><b>+0.57%</b> <span lang="en">(Gemma 7B-IT)</span><span lang="zh">（Gemma 7B-IT）</span></p></a>
+  </div>
+  <p class="note" style="margin-top:18px"><span lang="en"><b>Data:</b> figures marked <code>TOY</code> run the paper's algorithms on invented data in your browser (32-bit toy hash, toy language model). Settings and numbers marked <code>PAPER</code> are the paper's.</span><span lang="zh"><b>資料：</b>標 <code>TOY</code> 的圖是在瀏覽器裡用論文的演算法跑玩具資料（32 位元的玩具雜湊、玩具語言模型）。標 <code>PAPER</code> 的設定與數字才是論文的。</span></p>
+</section>
+
+<!-- ============================ 00 why ============================ -->
+<section id="why">
+  <div class="sec-head"><span class="sec-num">00</span><div><h2><span lang="en">Why watermark, and what a generative watermark is made of</span><span lang="zh">為什麼要浮水印，生成式浮水印由什麼組成</span></h2><p class="sec-sub"><span lang="en">Three components: seed generator, sampling algorithm, scoring function</span><span lang="zh">三個元件：隨機種子產生器、取樣演算法、評分函數</span></p></div></div>
+  <div class="fx-slot" data-sec="why"></div>
+  <p><span lang="en">There are three ways to tell AI text apart. Each has a cost:</span><span lang="zh">要分辨 AI 寫的文字，有三種做法，各有代價：</span></p>
+  <div class="tablewrap"><table>
+    <thead><tr><th><span lang="en">Approach</span><span lang="zh">做法</span></th><th><span lang="en">How</span><span lang="zh">怎麼做</span></th><th><span lang="en">Problem</span><span lang="zh">問題</span></th></tr></thead>
+    <tbody>
+      <tr><td><span lang="en">Retrieval</span><span lang="zh">檢索</span></td><td><span lang="en">store every generated text, look for matches</span><span lang="zh">存下所有生成過的文字，比對</span></td><td><span lang="en">needs scale and coordination; privacy</span><span lang="zh">需要規模與協調；有隱私疑慮</span></td></tr>
+      <tr><td><span lang="en">Post hoc detection</span><span lang="zh">事後偵測</span></td><td><span lang="en">a classifier for “human vs AI”</span><span lang="zh">訓練「人寫 vs AI」分類器</span></td><td><span lang="en">expensive, inconsistent; poor out of domain; more false positives for non-native writers; must be retrained as LLMs improve</span><span lang="zh">昂貴、不穩定；領域外表現差；對非母語寫作者偽陽性較高；LLM 進步就得重新訓練</span></td></tr>
+      <tr><td><b><span lang="en">Generative watermark</span><span lang="zh">生成式浮水印</span></b></td><td><span lang="en">bias the sampling with a secret key</span><span lang="zh">用秘密金鑰讓取樣產生偏差</span></td><td><span lang="en">the provider must apply it; paraphrasing weakens it</span><span lang="zh">要由服務業者加上；改寫會削弱</span></td></tr>
+    </tbody>
+  </table></div>
+  <p style="margin-top:16px"><span lang="en">Paper Fig. 1 shows the generative watermark: the only change to ordinary generation is the box that picks the token. Click a blue box to jump to its unit.</span><span lang="zh">論文圖 1 是生成式浮水印：和一般生成相比，唯一改變的是「挑 token」那一格。點藍框可以跳到對應的單元。</span></p>
+  <div class="figure">
+    <div class="fig-head"><p class="fig-title"><span lang="en">Generation and detection with a generative watermark</span><span lang="zh">生成式浮水印的生成與偵測</span></p><p class="fig-note"><span lang="en">Redrawn from paper Fig. 1. Blue = the three watermark components.</span><span lang="zh">依論文圖 1 重畫。藍框＝浮水印的三個元件。</span></p><span class="badge real">PAPER</span></div>
+    <div style="padding:12px 14px"><svg class="stage" id="why-svg" viewBox="0 0 640 300" role="img" aria-label="generative watermarking pipeline"></svg></div>
+  </div>
+  <div class="callout"><span class="h"><span lang="en">What is new in this paper</span><span lang="zh">這篇論文新在哪裡</span></span><span lang="en">The seed generator (sliding window, H = 4) is borrowed from earlier work. The new part is the sampling algorithm, <b>Tournament sampling</b>, plus new scoring functions and a way to combine watermarking with speculative sampling.</span><span lang="zh">隨機種子產生器（滑動視窗，H = 4）沿用前人。新的是取樣演算法——<b>錦標賽取樣</b>，加上新的評分函數，以及把浮水印和推測取樣結合的方法。</span></div>
+</section>
+
+<!-- ============================ 01 LLM distribution ============================ -->
+<section id="lm">
+  <div class="sec-head"><span class="sec-num">01</span><div><h2><span lang="en">What the LLM hands over: a distribution, and how much entropy it has</span><span lang="zh">LLM 交出什麼：一個分布，以及它有多少熵</span></h2><p class="sec-sub"><span lang="en">The watermark can only steer choices the model is unsure about</span><span lang="zh">浮水印只能在模型拿不定主意的地方動手腳</span></p></div></div>
+  <div class="fx-slot" data-sec="lm"></div>
+  <p><span lang="en">At each step the model gives a probability for every token, after top-k, top-p and temperature have been applied; the paper calls this final distribution <i>p</i><sub>LM</sub>(·|<i>x</i><sub>&lt;t</sub>) (Definition 1). SynthID-Text works on top of any decoding setting with non-zero entropy.</span><span lang="zh">每一步，模型為每個 token 給一個機率；top-k、top-p、溫度都套用完之後的分布，論文稱為 <i>p</i><sub>LM</sub>(·|<i>x</i><sub>&lt;t</sub>)（定義 1）。SynthID-Text 接在任何熵不為零的解碼設定後面。</span></p>
+  <p><span lang="en">The quantity that matters most is the <strong>collision probability</strong> <i>C</i> = Σ<i>p</i>(<i>x</i>)²: the chance that two independent draws give the same token. A tournament match only does something when its two players differ, which happens with probability 1 − <i>C</i>.</span><span lang="zh">最重要的量是<strong>碰撞機率</strong> <i>C</i> = Σ<i>p</i>(<i>x</i>)²：獨立抽兩次抽到同一個 token 的機率。錦標賽的一場比賽，只有兩個參賽者不同時才有作用，而這個機率是 1 − <i>C</i>。</span></p>
+  <div class="figure">
+    <div class="fig-head"><p class="fig-title"><span lang="en">The example's next-token distribution under different temperatures</span><span lang="zh">例句的下一個 token 分布，在不同溫度下</span></p><p class="fig-note"><span lang="en">τ = 1 gives the paper's numbers. p<sub>τ</sub>(x) ∝ p(x)<sup>1/τ</sup> is the same as dividing the logits by τ.</span><span lang="zh">τ = 1 就是論文的數字。p<sub>τ</sub>(x) ∝ p(x)<sup>1/τ</sup> 等同把 logit 除以 τ。</span></p><span class="badge">TOY</span></div>
+    <div class="demo">
+      <div class="demo-vis"><div class="bars" id="lm-bars"></div></div>
+      <div class="demo-side">
+        <div class="ctrls">
+          <div class="ctrl-row" data-fx="lm:0" data-link="tau"><label class="ctrl-lab" for="lm-tau"><span lang="en">temperature τ</span><span lang="zh">溫度 τ</span></label><input type="range" id="lm-tau" min="0.2" max="2" step="0.05" value="1"><span class="kval" id="lm-tauv"></span></div>
+        </div>
+        <div class="scores" id="lm-scores"></div>
+        <p class="note" id="lm-note"></p>
+      </div>
+    </div>
+  </div>
+  <div class="callout"><span class="h"><span lang="en">What lowers entropy (paper)</span><span lang="zh">什麼會降低熵（論文）</span></span><span lang="en">Larger, more capable models are more certain; RLHF can cause “mode collapse”; low temperature, small top-k / top-p. All of these make the watermark weaker per token.</span><span lang="zh">較大、較強的模型比較確定；RLHF 可能造成「模式崩塌」；低溫、較小的 top-k／top-p。這些都會讓每個 token 能嵌入的浮水印變弱。</span></div>
+</section>
+
+<!-- ============================ 02 seed ============================ -->
+<section id="seed">
+  <div class="sec-head"><span class="sec-num">02</span><div><h2><span lang="en">Random seed: hash the last H tokens with the key</span><span lang="zh">隨機種子：把前 H 個 token 和金鑰一起雜湊</span> <span class="stage-tag"><span lang="en">component 1</span><span lang="zh">元件 1</span></span></h2><p class="sec-sub"><span lang="en">The detector can recompute the same seed from the text alone</span><span lang="zh">偵測時只要有文字，就能重算出同一個種子</span></p></div></div>
+  <div class="fx-slot" data-sec="seed"></div>
+  <p><span lang="en">The seed for step <i>t</i> depends only on the previous <i>H</i> tokens and the secret key <i>k</i> (sliding window, <i>H</i> = 4 in the paper). Without the key the seed looks random; with it, anyone can rebuild it from the text.</span><span lang="zh">第 <i>t</i> 步的種子只取決於前 <i>H</i> 個 token 和秘密金鑰 <i>k</i>（滑動視窗，論文用 <i>H</i> = 4）。沒有金鑰時種子看起來是隨機的；有金鑰，任何人都能從文字重建它。</span></p>
+  <div class="figure">
+    <div class="fig-head"><p class="fig-title"><span lang="en">Which tokens decide the seed</span><span lang="zh">哪些 token 決定種子</span></p><p class="fig-note"><span lang="en">Amber = the window that is hashed. Try changing “my” to “your”: with H ≤ 4 the seed does not move, because “my” is outside the window.</span><span lang="zh">黃框＝被雜湊的視窗。試著把 my 換成 your：H ≤ 4 時種子不變，因為 my 在視窗外。</span></p><span class="badge">TOY</span></div>
+    <div class="demo">
+      <div class="demo-vis">
+        <div class="tok-row" id="seed-toks"></div>
+        <p class="note" style="margin:14px 0 4px"><span lang="en">seed r<sub>t</sub> (toy 32-bit hash)</span><span lang="zh">種子 r<sub>t</sub>（玩具 32 位元雜湊）</span></p>
+        <span class="seedbox" id="seed-out" data-link="seed"></span>
+      </div>
+      <div class="demo-side">
+        <div class="ctrls">
+          <div class="ctrl-row" data-fx="seed:0" data-link="H"><label class="ctrl-lab" for="seed-H"><span lang="en">window H</span><span lang="zh">視窗大小 H</span></label><input type="range" id="seed-H" min="1" max="5" value="4"><span class="kval" id="seed-Hv"></span></div>
+          <div class="ctrl-row" data-fx="seed:0" data-link="key"><label class="ctrl-lab" for="seed-key"><span lang="en">key k</span><span lang="zh">金鑰 k</span></label><input type="text" id="seed-key" value="my-secret-key" spellcheck="false"></div>
+          <div class="ctrl-row" data-fx="seed:0"><span class="ctrl-lab"><span lang="en">5th-last token</span><span lang="zh">倒數第 5 個詞</span></span><div class="seg" id="seed-swap"><button type="button" data-v="0" aria-pressed="true">my</button><button type="button" data-v="1" aria-pressed="false">your</button></div></div>
+        </div>
+        <p class="note" id="seed-note"></p>
+      </div>
+    </div>
+  </div>
+  <h3><span lang="en">Repeated context masking</span><span lang="zh">重複上下文遮罩</span></h3>
+  <p><span lang="en">If the same 4-token window appears twice, the seed and the bias repeat too, which can cause loops. So SynthID-Text skips the watermark at step <i>t</i> whenever its window was already used (Methods, Algorithm 3). With <i>K</i> = 1 the history lasts for one response; the detector skips the same steps.</span><span lang="zh">同一個 4 個 token 的視窗出現兩次，種子和偏好也會重複，可能造成重複迴圈。所以只要第 <i>t</i> 步的視窗之前用過，SynthID-Text 就不在這一步加浮水印（Methods 演算法 3）。<i>K</i> = 1 時，紀錄只保留一則回應；偵測時也跳過同樣的步驟。</span></p>
+</section>
+
+<!-- ============================ 03 g-values ============================ -->
+<section id="gval">
+  <div class="sec-head"><span class="sec-num">03</span><div><h2><span lang="en">g-values: a secret score for every token and layer</span><span lang="zh">g 值：每個 token、每一層各有一個秘密分數</span></h2><p class="sec-sub"><span lang="en">Hash (token, layer, seed) → a number in [0, 1] → 0 or 1</span><span lang="zh">雜湊（token, 層, 種子）→ [0, 1] 中的數 → 0 或 1</span></p></div></div>
+  <div class="fx-slot" data-sec="gval"></div>
+  <p><span lang="en">Given the seed <i>r</i>, each token <i>x</i> gets one g-value per tournament layer ℓ = 1…<i>m</i>. The g-values have nothing to do with the model's probabilities, so without the key they look like coin flips. The paper uses Bernoulli(0.5): each g is 0 or 1 with equal chance.</span><span lang="zh">給定種子 <i>r</i>，每個 token <i>x</i> 在錦標賽的每一層 ℓ = 1…<i>m</i> 各有一個 g 值。g 值和模型機率毫無關係，所以沒有金鑰時看起來就像擲硬幣。論文用 Bernoulli(0.5)：每個 g 各有一半機會是 0 或 1。</span></p>
+  <div class="figure">
+    <div class="fig-head"><p class="fig-title"><span lang="en">g-value table for the example</span><span lang="zh">例句的 g 值表</span></p><p class="fig-note"><span lang="en">“Paper Fig. 2” shows the paper's values. “From 02's seed” computes them from the seed above. Click a cell to see how it is made.</span><span lang="zh">「論文圖 2」是論文給的值；「用 02 的種子」由上一節的種子算出。點一格看它怎麼算出來。</span></p><span class="badge">TOY</span></div>
+    <div class="demo">
+      <div class="demo-vis"><div class="tablewrap"><table class="gtab" id="g-table"></table></div></div>
+      <div class="demo-side">
+        <div class="ctrls">
+          <div class="ctrl-row" data-fx="gval:0"><span class="ctrl-lab"><span lang="en">source</span><span lang="zh">來源</span></span><div class="seg" id="g-src"><button type="button" data-v="paper" aria-pressed="true"><span lang="en">paper Fig. 2</span><span lang="zh">論文圖 2</span></button><button type="button" data-v="seed" aria-pressed="false"><span lang="en">from 02's seed</span><span lang="zh">用 02 的種子</span></button></div></div>
+          <div class="ctrl-row" data-fx="gval:1" data-link="Fg"><span class="ctrl-lab"><span lang="en">distribution f<sub>g</sub></span><span lang="zh">分布 f<sub>g</sub></span></span><div class="seg" id="g-dist"><button type="button" data-v="bern" aria-pressed="true">Bernoulli(0.5)</button><button type="button" data-v="unif" aria-pressed="false">Uniform[0,1]</button></div></div>
+          <div class="ctrl-row" data-fx="gval:0" data-link="m"><label class="ctrl-lab" for="g-m"><span lang="en">layers m</span><span lang="zh">層數 m</span></label><input type="range" id="g-m" min="1" max="4" value="3"><span class="kval" id="g-mv"></span></div>
+        </div>
+        <p class="note" id="g-note"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ 04 tournament ============================ -->
+<section id="tour">
+  <div class="sec-head"><span class="sec-num">04</span><div><h2><span lang="en">Tournament sampling: over-generate, then knock out by g-value</span><span lang="zh">錦標賽取樣：多抽幾個，再用 g 值淘汰</span> <span class="stage-tag"><span lang="en">component 2 · new</span><span lang="zh">元件 2 · 本文新提出</span></span></h2><p class="sec-sub"><span lang="en">2<sup>m</sup> candidates from the LLM, m knockout rounds, the last one standing is x<sub>t</sub></span><span lang="zh">從 LLM 抽 2<sup>m</sup> 個候選，淘汰 m 輪，最後剩下的就是 x<sub>t</sub></span></p></div></div>
+  <div class="fx-slot" data-sec="tour"></div>
+  <ol>
+    <li><span lang="en">Draw 2<sup><i>m</i></sup> candidates from <i>p</i><sub>LM</sub> (repeats allowed). Likely tokens show up more often.</span><span lang="zh">從 <i>p</i><sub>LM</sub> 抽 2<sup><i>m</i></sup> 個候選（可以重複）。機率高的 token 會出現比較多次。</span></li>
+    <li><span lang="en">Layer ℓ: pair them up; in each pair the one with the higher <i>g</i><sub>ℓ</sub> wins. Ties are broken at random.</span><span lang="zh">第 ℓ 層：兩兩配對，<i>g</i><sub>ℓ</sub> 較高的晉級；平手就隨機決定。</span></li>
+    <li><span lang="en">After <i>m</i> layers one token is left: the output <i>x</i><sub>t</sub>.</span><span lang="zh"><i>m</i> 層之後剩一個 token，就是輸出 <i>x</i><sub>t</sub>。</span></li>
+  </ol>
+  <div class="figure">
+    <div class="fig-head"><p class="fig-title"><span lang="en">The tournament for “… my favourite tropical fruit is”</span><span lang="zh">「… my favourite tropical fruit is」的錦標賽</span></p><p class="fig-note"><span lang="en">Uses the g-value table from 03 and the temperature from 01. The number next to a player is the g-value it competes with in that layer.</span><span lang="zh">用 03 的 g 值表和 01 的溫度。參賽者旁的數字，是它在那一層比賽用的 g 值。</span></p><span class="badge">TOY</span></div>
+    <div class="demo wide">
+      <div class="demo-vis"><svg class="stage" id="tour-svg" viewBox="0 0 640 300"></svg></div>
+      <div class="demo-side">
+        <div class="btns">
+          <button class="btn" type="button" id="tour-step" data-fx="tour:0"><span lang="en">Next layer ▸</span><span lang="zh">下一層 ▸</span></button>
+          <button class="btn" type="button" id="tour-all" data-fx="tour:0"><span lang="en">Run to the end</span><span lang="zh">跑到最後</span></button>
+          <button class="btn" type="button" id="tour-reset"><span lang="en">Reset</span><span lang="zh">重來</span></button>
+          <button class="btn primary" type="button" id="tour-draw"><span lang="en">Draw new candidates</span><span lang="zh">重新抽候選</span></button>
+        </div>
+        <p class="note" id="tour-note"></p>
+        <h3 style="margin-top:4px"><span lang="en">The same tournament without drawing anything: the winner's distribution after each layer</span><span lang="zh">不用真的抽：每一層之後，勝者的機率分布</span></h3>
+        <div class="tablewrap"><table id="tour-table"></table></div>
+        <p class="note" id="tour-note2"></p>
+      </div>
+    </div>
+  </div>
+  <div class="callout"><span class="h"><span lang="en">Why the vectorised form matters</span><span lang="zh">為什麼需要向量化形式</span></span><span lang="en">With m = 30 the tournament would need 2<sup>30</sup> ≈ 10<sup>9</sup> candidates per token. Supplementary E shows the winner's distribution can be computed directly, one layer at a time (formula 02 on the left), and then sampled once.</span><span lang="zh">m = 30 時，每個 token 要抽 2<sup>30</sup> ≈ 10<sup>9</sup> 個候選。補充資料 E 證明可以一層一層直接算出勝者的分布（左邊公式 02），最後只抽一次。</span></div>
+</section>
+
+<!-- ============================ 05 non-distortion ============================ -->
+<section id="nodist">
+  <div class="sec-head"><span class="sec-num">05</span><div><h2><span lang="en">Non-distortion: averaged over keys, nothing changes</span><span lang="zh">無失真：對金鑰取平均，什麼都沒變</span></h2><p class="sec-sub"><span lang="en">With exactly two players per match, the bias cancels out on average</span><span lang="zh">每場比賽恰好兩人時，偏差平均起來剛好抵銷</span></p></div></div>
+  <div class="fx-slot" data-sec="nodist"></div>
+  <p><span lang="en">For one seed the tournament clearly favours tokens with g = 1. But a token with g = 1 under one seed has g = 0 under another, and for N = 2 the boosts and cuts cancel exactly: averaged over seeds, the output distribution equals <i>p</i><sub>LM</sub> (Supplementary Theorems 17–18). With N &gt; 2 they do not cancel (Theorem 19); that is the distortionary setting.</span><span lang="zh">對單一種子，錦標賽明顯偏好 g = 1 的 token。但一個 token 在這個種子下 g = 1，在另一個種子下就可能是 0；N = 2 時，放大與縮小剛好抵銷：對種子取平均，輸出分布就等於 <i>p</i><sub>LM</sub>（補充資料定理 17–18）。N &gt; 2 時抵銷不了（定理 19），這就是有失真設定。</span></p>
+  <div class="figure">
+    <div class="fig-head"><p class="fig-title"><span lang="en">One tournament layer, computed exactly</span><span lang="zh">一層錦標賽，精確計算</span></p><p class="fig-note"><span lang="en">“Average over seeds” enumerates all 2<sup>4</sup> = 16 equally likely Bernoulli g-patterns of the 4 tokens and every N-tuple of candidates; no sampling noise. Grey tick = p<sub>LM</sub>.</span><span lang="zh">「對所有種子平均」列舉 4 個 token 全部 2<sup>4</sup> = 16 種同樣可能的 Bernoulli g 值組合，以及所有 N 個候選的組合；沒有抽樣誤差。灰色刻線＝p<sub>LM</sub>。</span></p><span class="badge">TOY</span></div>
+    <div class="demo">
+      <div class="demo-vis"><div class="bars" id="nd-bars"></div></div>
+      <div class="demo-side">
+        <div class="ctrls">
+          <div class="ctrl-row" data-fx="nodist:0" data-link="N"><span class="ctrl-lab"><span lang="en">players per match N</span><span lang="zh">每場人數 N</span></span><div class="seg" id="nd-N"><button type="button" data-v="2" aria-pressed="true">2</button><button type="button" data-v="3" aria-pressed="false">3</button><button type="button" data-v="4" aria-pressed="false">4</button></div></div>
+          <div class="ctrl-row" data-fx="nodist:0"><span class="ctrl-lab"><span lang="en">view</span><span lang="zh">看法</span></span><div class="seg" id="nd-view"><button type="button" data-v="one" aria-pressed="false"><span lang="en">one seed (g₁ from 03)</span><span lang="zh">一個種子（03 的 g₁）</span></button><button type="button" data-v="avg" aria-pressed="true"><span lang="en">average over seeds</span><span lang="zh">對所有種子平均</span></button></div></div>
+        </div>
+        <div class="scores" id="nd-scores"></div>
+        <p class="note" id="nd-note"></p>
+      </div>
+    </div>
+  </div>
+  <h3><span lang="en">Four levels of non-distortion (weakest to strongest)</span><span lang="zh">四種無失真等級（由弱到強）</span></h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th><span lang="en">Level</span><span lang="zh">等級</span></th><th><span lang="en">Guarantee (averaged over keys)</span><span lang="zh">保證（對金鑰取平均）</span></th><th><span lang="en">How</span><span lang="zh">怎麼達成</span></th></tr></thead>
+    <tbody>
+      <tr><td><span lang="en">single-token</span><span lang="zh">單 token</span></td><td><span lang="en">one step's distribution = p<sub>LM</sub></span><span lang="zh">一步的分布 = p<sub>LM</sub></span></td><td><span lang="en">N = 2 tournament (or Gumbel)</span><span lang="zh">N = 2 的錦標賽（或 Gumbel）</span></td></tr>
+      <tr><td><b><span lang="en">single-sequence</span><span lang="zh">單序列</span></b></td><td><span lang="en">a whole response is as likely as without watermark</span><span lang="zh">一整則回應的機率和沒加浮水印一樣</span></td><td><span lang="en">+ 1-sequence repeated context masking — <b>the paper's setting</b></span><span lang="zh">+ 1 序列重複上下文遮罩——<b>論文的設定</b></span></td></tr>
+      <tr><td><span lang="en">K-sequence</span><span lang="zh">K 序列</span></td><td><span lang="en">K consecutive responses jointly</span><span lang="zh">連續 K 則回應的聯合機率</span></td><td><span lang="en">+ K-sequence masking (masks more → weaker detection)</span><span lang="zh">+ K 序列遮罩（遮掉更多 → 偵測變弱）</span></td></tr>
+      <tr><td><span lang="en">infinite-sequence</span><span lang="zh">無限序列</span></td><td><span lang="en">any number of responses</span><span lang="zh">任意多則回應</span></td><td>K = ∞</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout"><span class="h"><span lang="en">The catch</span><span lang="zh">代價</span></span><span lang="en">Single-sequence non-distortion keeps each response's quality, but not the diversity <i>between</i> responses to the same prompt: watermarked answers resemble each other a bit more (paper Extended Data Fig. 4).</span><span lang="zh">單序列無失真保住每一則回應的品質，但不保證同一個問題多次回答<i>之間</i>的多樣性：帶浮水印的回答彼此會稍微更像（論文 Extended Data Fig. 4）。</span></div>
+</section>
+
+<!-- ============================ 06 detection ============================ -->
+<section id="detect">
+  <div class="sec-head"><span class="sec-num">06</span><div><h2><span lang="en">Detection: recompute the g-values and average them</span><span lang="zh">偵測：重算 g 值，取平均</span> <span class="stage-tag"><span lang="en">component 3</span><span lang="zh">元件 3</span></span></h2><p class="sec-sub"><span lang="en">Unwatermarked text averages 0.5; watermarked text a little more</span><span lang="zh">沒有浮水印的文字平均 0.5；有浮水印的高一點</span></p></div></div>
+  <div class="fx-slot" data-sec="detect"></div>
+  <p><span lang="en">The detector only needs the tokenised text and the key: it rebuilds every seed <i>r</i><sub>t</sub>, looks up <i>g</i><sub>ℓ</sub>(<i>x</i><sub>t</sub>, <i>r</i><sub>t</sub>) for every step and layer, and scores the text. No model is involved. Two things decide how well this works: the <b>length</b> <i>T</i> (more evidence) and the <b>entropy</b> of the model when it wrote the text.</span><span lang="zh">偵測器只需要分詞後的文字和金鑰：重建每一步的種子 <i>r</i><sub>t</sub>，查出每一步、每一層的 <i>g</i><sub>ℓ</sub>(<i>x</i><sub>t</sub>, <i>r</i><sub>t</sub>)，再給文字打分。完全不需要模型。效果好壞由兩件事決定：文字<b>長度</b> <i>T</i>（證據多寡），以及模型寫這段文字時的<b>熵</b>。</span></p>
+  <div class="figure">
+    <div class="fig-head"><p class="fig-title"><span lang="en">Watermarked vs unwatermarked texts from a toy language model</span><span lang="zh">玩具語言模型產生的有／無浮水印文字</span></p><p class="fig-note"><span lang="en">120 watermarked and 300 unwatermarked texts of up to 300 tokens; vocabulary 24, random logits per step, H = 4, repeated context masking, Bernoulli g-values, N = 2. Threshold = top 1% of unwatermarked scores.</span><span lang="zh">120 段有浮水印、300 段無浮水印的文字，最長 300 個 token；詞彙 24 個、每步隨機 logit、H = 4、重複上下文遮罩、Bernoulli g 值、N = 2。門檻＝無浮水印分數的前 1%。</span></p><span class="badge">TOY</span></div>
+    <div class="demo">
+      <div class="demo-vis">
+        <svg class="stage" id="det-hist" viewBox="0 0 600 230"></svg>
+        <svg class="stage" id="det-curve" viewBox="0 0 600 200" style="margin-top:8px"></svg>
+        <svg class="stage" id="det-layers" viewBox="0 0 600 170" style="margin-top:8px"></svg>
+      </div>
+      <div class="demo-side">
+        <div class="ctrls">
+          <div class="ctrl-row" data-fx="detect:0" data-link="T"><label class="ctrl-lab" for="det-T"><span lang="en">length T</span><span lang="zh">長度 T</span></label><input type="range" id="det-T" min="25" max="300" step="25" value="100"><span class="kval" id="det-Tv"></span></div>
+          <div class="ctrl-row" data-fx="detect:0" data-link="m"><label class="ctrl-lab" for="det-m"><span lang="en">layers m</span><span lang="zh">層數 m</span></label><input type="range" id="det-m" min="1" max="30" value="30"><span class="kval" id="det-mv"></span></div>
+          <div class="ctrl-row" data-fx="detect:3" data-link="tauD"><span class="ctrl-lab"><span lang="en">temperature</span><span lang="zh">溫度</span></span><div class="seg" id="det-tau"><button type="button" data-v="0.5" aria-pressed="false">0.5</button><button type="button" data-v="0.7" aria-pressed="true">0.7</button><button type="button" data-v="1" aria-pressed="false">1.0</button></div></div>
+          <div class="ctrl-row" data-fx="detect:1" data-link="al"><span class="ctrl-lab"><span lang="en">score</span><span lang="zh">評分</span></span><div class="seg" id="det-score"><button type="button" data-v="mean" aria-pressed="true"><span lang="en">mean</span><span lang="zh">平均</span></button><button type="button" data-v="wmean" aria-pressed="false"><span lang="en">weighted mean</span><span lang="zh">加權平均</span></button></div></div>
+        </div>
+        <p class="busy" id="det-busy"></p>
+        <div class="scores" id="det-scores"></div>
+        <p class="note" id="det-note"></p>
+      </div>
+    </div>
+    <div class="legend"><span><span class="sw" style="background:#7C869C"></span><span lang="en">unwatermarked</span><span lang="zh">無浮水印</span></span><span><span class="sw" style="background:#8CB8FF"></span><span lang="en">watermarked</span><span lang="zh">有浮水印</span></span><span><span class="sw" style="background:#F4C26B"></span><span lang="en">threshold (FPR = 1%)</span><span lang="zh">門檻（FPR = 1%）</span></span></div>
+  </div>
+  <div class="callout"><span class="h"><span lang="en">Things to try</span><span lang="zh">可以試試</span></span><span lang="en">Lower the temperature: entropy drops, the blue hump moves towards 0.5 and you need more tokens. Look at the bottom chart: each extra layer adds less (Supplementary H.4), which is why the weighted mean and the paper's Bayesian score down-weight later layers.</span><span lang="zh">把溫度調低：熵變小，藍色那一團往 0.5 靠，需要更多 token 才分得開。看最下面那張圖：每多一層，多出來的證據越來越少（補充資料 H.4），所以加權平均與論文的貝氏分數會降低後面幾層的權重。</span></div>
+  <h3><span lang="en">Selective prediction</span><span lang="zh">選擇性預測</span></h3>
+  <p><span lang="en">When low error rates matter, use two thresholds per length: above one → watermarked, below the other → not, in between → abstain. Paper Fig. 3b: to reach TPR 95% at FPR 1%, short texts need more abstentions; longer texts and higher temperatures need fewer.</span><span lang="zh">需要很低的錯誤率時，每種長度設兩個門檻：高於上門檻 → 有浮水印；低於下門檻 → 沒有；中間 → 棄權。論文圖 3b：要在 FPR 1% 下達到 TPR 95%，短文字要棄權較多；文字越長、溫度越高，棄權越少。</span></p>
+</section>
+
+<!-- ============================ 07 speculative ============================ -->
+<section id="spec">
+  <div class="sec-head"><span class="sec-num">07</span><div><h2><span lang="en">Making it fast: watermarking with speculative sampling</span><span lang="zh">讓它夠快：浮水印搭配推測取樣</span></h2><p class="sec-sub"><span lang="en">A small draft model proposes, the big target model verifies</span><span lang="zh">小的草稿模型提議，大的目標模型檢查</span></p></div></div>
+  <div class="fx-slot" data-sec="spec"></div>
+  <p><span lang="en">Production systems often use speculative sampling: a small draft model <i>p</i> proposes a few tokens, and the large target model <i>q</i> checks them in one parallel pass, accepting each with probability min(1, <i>q</i>/<i>p</i>). The output follows <i>q</i> exactly. The paper gives two ways to add the watermark; each keeps two of three wishes: non-distortion, acceptance rate (speed), detectability.</span><span lang="zh">正式系統常用推測取樣：小的草稿模型 <i>p</i> 先提議幾個 token，大的目標模型 <i>q</i> 一次平行檢查，每個以 min(1, <i>q</i>/<i>p</i>) 的機率接受。輸出完全服從 <i>q</i>。論文給了兩種加浮水印的方法，各自滿足三個願望（無失真、接受率＝速度、可偵測性）中的兩個。</span></p>
+  <div class="figure">
+    <div class="fig-head"><p class="fig-title"><span lang="en">One round of speculative sampling with a watermark</span><span lang="zh">加了浮水印的一輪推測取樣</span></p><p class="fig-note"><span lang="en">Paper's experiment: target Gemma 7B-IT, draft Gemma 2B-IT, 3 lookahead tokens.</span><span lang="zh">論文實驗：目標 Gemma 7B-IT、草稿 Gemma 2B-IT、每次 3 個前瞻 token。</span></p><span class="badge real">PAPER</span></div>
+    <div class="demo">
+      <div class="demo-vis"><svg class="stage" id="spec-svg" viewBox="0 0 600 280"></svg></div>
+      <div class="demo-side">
+        <div class="ctrls">
+          <div class="ctrl-row"><span class="ctrl-lab"><span lang="en">algorithm</span><span lang="zh">演算法</span></span><div class="seg" id="spec-alg"><button type="button" data-v="hd" aria-pressed="false" data-fx="spec:1"><span lang="en">high-detectability</span><span lang="zh">高可偵測性</span></button><button type="button" data-v="fast" aria-pressed="true" data-fx="spec:2"><span lang="en">fast</span><span lang="zh">快速</span></button></div></div>
+        </div>
+        <div class="tablewrap"><table id="spec-table"></table></div>
+        <p class="note" id="spec-note"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ 08 results ============================ -->
+<section id="results">
+  <div class="sec-head"><span class="sec-num">08</span><div><h2><span lang="en">What the paper reports</span><span lang="zh">論文的結果</span></h2><p class="sec-sub"><span lang="en">Quality unchanged, detection better, latency negligible</span><span lang="zh">品質不變、偵測較好、延遲可忽略</span></p></div></div>
+  <div class="fx-slot" data-sec="results"></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th><span lang="en">Claim</span><span lang="zh">主張</span></th><th><span lang="en">Evidence in the paper</span><span lang="zh">論文的證據</span></th></tr></thead>
+    <tbody>
+      <tr><td><span lang="en">Quality unchanged at scale</span><span lang="zh">大規模下品質不變</span></td><td><span lang="en">Live Gemini experiment, ~20 million responses: thumbs-up rate differs by 0.01% (watermarked higher), thumbs-down by 0.02% (watermarked lower); both not significant, within the 95% CI.</span><span lang="zh">Gemini 線上實驗，約 2,000 萬則回應：按讚率相差 0.01%（浮水印較高），倒讚率相差 0.02%（浮水印較低）；兩者都不顯著，在 95% 信賴區間內。</span></td></tr>
+      <tr><td><span lang="en">Quality unchanged, controlled</span><span lang="zh">受控實驗品質不變</span></td><td><span lang="en">Gemma 7B-IT, 3,000 ELI5 questions, side-by-side ratings on grammar/coherence, relevance, correctness, helpfulness, overall: no significant preference. Perplexity and benchmarks also unchanged.</span><span lang="zh">Gemma 7B-IT、3,000 個 ELI5 問題，並排比較文法／連貫、相關、正確、有用、整體：沒有顯著偏好。困惑度與基準測試也沒變。</span></td></tr>
+      <tr><td><span lang="en">Better detection, non-distortionary</span><span lang="zh">無失真類別偵測較好</span></td><td><span lang="en">Beats Gumbel sampling at the same length (Fig. 3a); the gap is largest at low entropy (low temperature, larger models). Better diversity/detectability trade-off too.</span><span lang="zh">相同長度下勝過 Gumbel 取樣（圖 3a）；熵越低（低溫、大模型）差距越大。多樣性／可偵測性的取捨也較好。</span></td></tr>
+      <tr><td><span lang="en">Better detection, distortionary</span><span lang="zh">有失真類別偵測較好</span></td><td><span lang="en">For the same log-perplexity cost, much higher TPR@FPR=1% than Soft Red List (Fig. 3c).</span><span lang="zh">同樣的 log 困惑度代價下，TPR@FPR=1% 明顯高於 Soft Red List（圖 3c）。</span></td></tr>
+      <tr><td><span lang="en">Negligible latency</span><span lang="zh">延遲可忽略</span></td><td><span lang="en">Gemma 7B-IT on 4 TPU v5e: 15.527 → 15.615 ms/token with 30 layers (+0.57%). Gumbel +0.26%, Soft Red List +0.28%. Cost does not grow with model size.</span><span lang="zh">Gemma 7B-IT 跑在 4 顆 TPU v5e：30 層時每 token 15.527 → 15.615 ms（+0.57%）。Gumbel +0.26%、Soft Red List +0.28%。成本不隨模型變大而增加。</span></td></tr>
+      <tr><td><span lang="en">Works with speculative sampling</span><span lang="zh">能搭配推測取樣</span></td><td><span lang="en">Fast watermarked speculative sampling: acceptance rate very similar with and without watermark.</span><span lang="zh">快速浮水印推測取樣：有無浮水印的接受率非常接近。</span></td></tr>
+      <tr><td><span lang="en">Deployed</span><span lang="zh">已部署</span></td><td><span lang="en">Watermarks Gemini and Gemini Advanced; first generative text watermark deployed at scale. Code: <a href="https://github.com/google-deepmind/synthid-text">google-deepmind/synthid-text</a>.</span><span lang="zh">為 Gemini 與 Gemini Advanced 加浮水印；第一個大規模部署的生成式文字浮水印。程式碼：<a href="https://github.com/google-deepmind/synthid-text">google-deepmind/synthid-text</a>。</span></td></tr>
+    </tbody>
+  </table></div>
+  <h3><span lang="en">Limitations (paper)</span><span lang="zh">限制（論文）</span></h3>
+  <ul>
+    <li><span lang="en">Only detects text from providers that apply it; other sources need post hoc detection.</span><span lang="zh">只能偵測有加浮水印的服務產生的文字；其他來源要靠事後偵測。</span></li>
+    <li><span lang="en">Hard to enforce on open-source models deployed in a decentralised way.</span><span lang="zh">開源模型以去中心化方式部署，很難強制加上。</span></li>
+    <li><span lang="en">Vulnerable to stealing, spoofing and scrubbing attacks (open research).</span><span lang="zh">可能受到竊取、偽造、清除攻擊（仍在研究中）。</span></li>
+    <li><span lang="en">Edits and LLM paraphrasing weaken it; long texts survive random word deletion, but thorough paraphrasing is a strong attack (Supplementary C.6).</span><span lang="zh">編輯與 LLM 改寫會削弱它；長文字被隨機刪字後仍可偵測，但徹底的逐句改寫是很強的攻擊（補充資料 C.6）。</span></li>
+    <li><span lang="en">Little entropy, little watermark: near-deterministic answers carry almost no signal.</span><span lang="zh">熵少，浮水印就少：幾乎確定的回答帶不了什麼訊號。</span></li>
+  </ul>
+</section>
+
+<footer>
+  <p><span lang="en">Paper: S. Dathathri et al., “Scalable watermarking for identifying large language model outputs”, <i>Nature</i> 634, 818–823 (2024), <a href="https://doi.org/10.1038/s41586-024-08025-4">doi:10.1038/s41586-024-08025-4</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. This page is an independent walkthrough; Fig. 1 and Fig. 2 are redrawn, text is summarised and translated. All TOY widgets use invented data and a non-cryptographic hash.</span><span lang="zh">論文：S. Dathathri 等，〈Scalable watermarking for identifying large language model outputs〉，<i>Nature</i> 634, 818–823（2024），<a href="https://doi.org/10.1038/s41586-024-08025-4">doi:10.1038/s41586-024-08025-4</a>，以 <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> 授權。本頁是獨立製作的導讀；圖 1、圖 2 為重畫，文字為摘要與翻譯。所有 TOY 互動圖都用虛構資料與非密碼學雜湊。</span></p>
+</footer>
+</main>
+</div>
+
+<script>
+'use strict';
+/* ============================ helpers ============================ */
+const $ = s => document.querySelector(s), $$ = s => Array.from(document.querySelectorAll(s));
+let lang = 'zh';
+const T = (en, zh) => lang === 'zh' ? zh : en;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const f2 = x => x.toFixed(2), f3 = x => x.toFixed(3);
+const lk = k => k ? ` data-link="${k}"` : '';
+const tx = (x, y, s, o = {}) => `<text x="${x}" y="${y}" text-anchor="${o.a || 'start'}" font-size="${o.fs || 11}" font-weight="${o.w || 400}" fill="${o.c || '#E7EBF3'}"${o.sans ? ' style="font-family:var(--sans)"' : ''}${lk(o.lk)}>${esc(s)}</text>`;
+const stat = rows => rows.map(x => `<div class="score"${lk(x[4])}><p class="score-k">${x[0]}</p><p class="score-v"${x[3] ? ` style="color:${x[3]}"` : ''}>${x[1]}</p><p class="score-n">${x[2] || ''}</p></div>`).join('');
+const tip = $('#tip');
+function showTip(html, e){ tip.innerHTML = html; tip.style.display = 'block'; const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = clamp(e.clientX + 14, 4, innerWidth - w - 6) + 'px'; tip.style.top = clamp(e.clientY + 14, 4, innerHeight - h - 6) + 'px'; }
+function hideTip(){ tip.style.display = 'none'; }
+document.addEventListener('mousemove', e => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el) showTip(el.dataset.tip, e); else hideTip(); });
+
+/* deterministic randomness: mulberry32 + a murmur-style 32-bit mixer (toy hash, NOT cryptographic) */
+function rng(seed){ let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function gauss(r){ let u = 0, v = 0; while (!u) u = r(); while (!v) v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+function mix(h){ h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return h >>> 0; }
+function hashN(...xs){ let h = 0x9747b28c; for (const x of xs) h = mix(h ^ Math.imul((x >>> 0) + 0x9e3779b9, 0x01000193)); return h; }
+function hashStr(s){ let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return mix(h); }
+const hex = n => '0x' + (n >>> 0).toString(16).toUpperCase().padStart(8, '0');
+
+/* ============================ formulas (KaTeX) ============================ */
+const KOPT = {throwOnError: false, strict: false, trust: c => c.command === '\\htmlData'};
+const H = (k, x) => `\\htmlData{link=${k}}{${x}}`;
+const Tx = (en, zh) => `\\text{${T(en, zh)}}`;
+function renderTex(el, src, display = true){
+  if (window.katex) { try { katex.render(src, el, Object.assign({displayMode: display}, KOPT)); el.classList.remove('tex-fallback'); return; } catch (e) {} }
+  el.textContent = src; el.classList.add('tex-fallback');
+}
+/* one colour per link key, in order of first appearance */
+const LK_PAL = ['#F4C26B', '#8CB8FF', '#5FD3A0', '#FF8FB3', '#C2B4FF', '#FF9E7B', '#5CD6E0', '#C5E478'];
+const LKC = {};
+function linkColor(k){ if (!(k in LKC)) LKC[k] = LK_PAL[Object.keys(LKC).length % LK_PAL.length]; return LKC[k]; }
+function paintLinks(root = document){ root.querySelectorAll('[data-link]').forEach(e => { const k = e.getAttribute('data-link').split(/\s+/)[0]; if (k) e.style.setProperty('--lk', linkColor(k)); }); }
+
+const SECS = ['why', 'lm', 'seed', 'gval', 'tour', 'nodist', 'detect', 'spec', 'results'];
+const SEC_T = {why: ['00', 'Three components', '三個元件'], lm: ['01', 'LLM distribution', 'LLM 分布與熵'], seed: ['02', 'Random seed', '隨機種子'], gval: ['03', 'g-values', 'g 值'],
+  tour: ['04', 'Tournament sampling', '錦標賽取樣'], nodist: ['05', 'Non-distortion', '無失真'], detect: ['06', 'Scoring & detection', '評分與偵測'], spec: ['07', 'Speculative sampling', '推測取樣'], results: ['08', 'Paper numbers', '論文數字']};
+const FXA = {};          // active formula index per section
+const FX = {};           // section -> () => [{name:[en,zh], tex, role:[en,zh]}]
+
+function buildPane(){
+  const pane = $('#fpane');
+  SECS.forEach(sec => {
+    const g = document.createElement('div'); g.className = 'fg'; g.id = 'fg-' + sec; g.dataset.sec = sec;
+    g.innerHTML = `<a class="fg-head" href="#${sec}"><b>${SEC_T[sec][0]}</b><span class="fg-name"></span></a><div class="fg-body"></div>`;
+    pane.append(g);
+    g.querySelector('.fg-body').addEventListener('click', e => { const s = e.target.closest('.fx-step'); if (!s) return; FXA[sec] = +s.dataset.i; markFx(sec); });
+  });
+  placePane();
+}
+const paneMq = matchMedia('(min-width:1100px)');
+function placePane(){ SECS.forEach(sec => { const g = $('#fg-' + sec), slot = $(`.fx-slot[data-sec="${sec}"]`);
+  if (paneMq.matches) { if (g.parentElement !== $('#fpane')) $('#fpane').append(g); } else if (slot && g.parentElement !== slot) slot.append(g); });
+  /* keep the pane order */ if (paneMq.matches) SECS.forEach(sec => $('#fpane').append($('#fg-' + sec))); }
+paneMq.addEventListener('change', placePane);
+
+function drawFx(sec){
+  const g = $('#fg-' + sec); if (!g || !FX[sec]) return;
+  g.querySelector('.fg-name').textContent = T(SEC_T[sec][1], SEC_T[sec][2]);
+  const items = FX[sec](), body = g.querySelector('.fg-body');
+  if (FXA[sec] == null) FXA[sec] = 0;
+  items.forEach((it, i) => {
+    let step = body.children[i];
+    if (!step) { step = document.createElement('div'); step.className = 'fx-step'; step.dataset.i = i;
+      step.innerHTML = '<p class="fx-title"><span></span><b></b></p><div class="fx-item"><span class="tex"></span></div><p class="fx-role"></p>'
+        + `<details class="sym-details" data-sk="${sec}:${i}"><summary></summary><table class="sym-table"><thead><tr><th></th><th></th></tr></thead><tbody></tbody></table></details>`; body.append(step);
+      const d = step.querySelector('.sym-details'); d.open = !SYM_SHUT.has(d.dataset.sk);
+      d.addEventListener('toggle', () => { if (d.open) SYM_SHUT.delete(d.dataset.sk); else SYM_SHUT.add(d.dataset.sk); try { localStorage.setItem('synthid-symshut', JSON.stringify([...SYM_SHUT])); } catch (e) {} }); }
+    const key = lang + '|' + it.tex;
+    step.querySelector('.fx-title span').textContent = String(i + 1).padStart(2, '0');
+    step.querySelector('.fx-title b').textContent = T(it.name[0], it.name[1]);
+    const t = step.querySelector('.tex');
+    if (t.dataset.key !== key) { t.dataset.key = key; renderTex(t, it.tex); }
+    step.querySelector('.fx-role').innerHTML = T(it.role[0], it.role[1]);
+    symTable(step, (SYMS[sec] || [])[i] || []);
+  });
+  while (body.children.length > items.length) body.lastElementChild.remove();
+  paintLinks(g); markFx(sec); reHot();
+}
+/* symbol table under each formula: [tex, English, 中文] */
+let SYM_SHUT = new Set(); try { SYM_SHUT = new Set(JSON.parse(localStorage.getItem('synthid-symshut') || '[]')); } catch (e) {}
+function symTable(step, rows){
+  const d = step.querySelector('.sym-details'); d.hidden = !rows.length; if (!rows.length) return;
+  const key = lang + '|' + rows.length + '|' + rows.map(r => r[0]).join('|');
+  if (d.dataset.key === key) return; d.dataset.key = key;
+  d.querySelector('summary').innerHTML = T('Symbols in this formula', '符號表') + ` <small>(${rows.length})</small>`;
+  const th = d.querySelectorAll('th'); th[0].textContent = T('Symbol', '符號'); th[1].textContent = T('Meaning', '意思');
+  const tb = d.querySelector('tbody'); tb.innerHTML = rows.map(() => '<tr><td><span class="stex"></span></td><td></td></tr>').join('');
+  [...tb.children].forEach((tr, j) => { const r = rows[j]; renderTex(tr.querySelector('.stex'), r[0], false); tr.children[1].innerHTML = T(r[1], r[2]); });
+}
+const SYMS = {
+  why: [
+    [[H('wseed', 'r_t'), 'random seed for step t', '第 t 步的隨機種子'], ['f_r', 'random seed generator (a deterministic function)', '隨機種子產生器（一個確定性函數）'], ['x_{<t}', 'text so far: x<sub>1</sub>, …, x<sub>t−1</sub>', '目前的前文：x<sub>1</sub>, …, x<sub>t−1</sub>'], [H('wkey', 'k'), 'secret watermarking key', '秘密的浮水印金鑰']],
+    [['x_t', 'the token output at step t', '第 t 步輸出的 token'], [H('wsamp', '\\mathcal S'), 'watermarking sampling algorithm (here: Tournament sampling)', '浮水印取樣演算法（本文：錦標賽取樣）'], ['p_{\\mathrm{LM}}(\\cdot\\mid x_{<t})', 'LLM next-token distribution, after top-k / top-p / temperature', 'LLM 的下一個 token 分布（已套用 top-k／top-p／溫度）'], [H('wseed', 'r_t'), 'seed from the generator', '種子產生器給的種子']],
+    [[H('wscore', '\\mathrm{Score}'), 'scoring function: strength of the watermark evidence', '評分函數：浮水印證據的強度'], ['x_1,\\dots,x_T', 'the text being checked, T tokens', '待檢查的文字，共 T 個 token'], ['\\theta', 'decision threshold', '判定門檻'], ['\\gtrless', 'above → watermarked; below → not', '高於 → 有浮水印；低於 → 沒有']]],
+  lm: [
+    [['p(x)', 'original probability of token x (τ = 1, paper Fig. 2)', 'token x 的原始機率（τ = 1，論文圖 2）'], ['p_\\tau(x)', 'probability after temperature', '套用溫度後的機率'], [H('tau', '\\tau'), 'temperature (> 0)', '溫度（> 0）'], ['\\sum_y', 'sum over every token y in the vocabulary (normalisation)', '對詞彙表中每個 token y 加總（正規化）']],
+    [[H('C', 'C'), 'collision probability', '碰撞機率'], ['p(x)^2', 'probability that two independent draws are both x', '獨立抽兩次都是 x 的機率'], ['1-C', 'probability two draws differ = a match can do something', '兩次抽到不同 token 的機率＝比賽能起作用的機率']],
+    [[H('Hn', '\\mathcal H'), 'Shannon entropy of the distribution', '分布的 Shannon 熵'], ['\\log_2', 'base-2 logarithm, so the unit is bits', '以 2 為底的對數，單位是 bit']]],
+  seed: [
+    [[H('seed', 'r_t'), 'seed for step t', '第 t 步的種子'], ['h', 'pseudorandom hash function', '偽隨機雜湊函數'], [H('win', 'x_{t-H},\\dots,x_{t-1}'), 'the last H tokens (the window)', '最後 H 個 token（視窗）'], [H('H', 'H'), 'window size (paper: 4)', '視窗大小（論文：4）'], [H('key', 'k'), 'watermarking key', '浮水印金鑰']],
+    [[H('seed', 'r_t'), 'seed for the next token of the example', '例句下一個 token 的種子'], ['\\texttt{0x\\dots}', 'the toy hash value in hexadecimal', '玩具雜湊值（十六進位）']],
+    [['\\Pr', 'probability (here: the distribution of the seed)', '機率（此處指種子的分布）'], [H('key', 'k')+'\\sim\\mathrm{Unif}(\\mathcal R)', 'a key drawn uniformly at random', '金鑰均勻隨機抽取'], ['\\mathcal R', 'space of all seeds / keys', '所有種子／金鑰構成的空間'], ['n_{\\mathrm{sec}}', 'security parameter: number of bits', '安全參數：位元數'], ['\\{0,1\\}^{n_{\\mathrm{sec}}}', 'all n<sub>sec</sub>-bit integers', '所有 n<sub>sec</sub> 位元整數']]],
+  gval: [
+    [[H('g', 'g_\\ell(x,r)'), 'g-value of token x in layer ℓ under seed r', 'token x 在種子 r 下第 ℓ 層的 g 值'], ['\\ell', 'tournament layer, 1…m', '錦標賽層號，1…m'], ['h(x,\\ell,r)', 'hash of (token, layer, seed): an n<sub>sec</sub>-bit integer', '（token, 層, 種子）的雜湊：n<sub>sec</sub> 位元整數'], [H('u', '\\tfrac{h}{2^{n_{\\mathrm{sec}}}}'), 'scaled to [0, 1): u ≈ Uniform[0, 1]', '縮放到 [0, 1)：u ≈ Uniform[0, 1]'], [H('Fg', 'F_g^{-1}'), 'inverse CDF of the g-value distribution f<sub>g</sub>', 'g 值分布 f<sub>g</sub> 的反累積分布函數']],
+    [[H('Fg', 'F_g^{-1}(u)'), 'turns a uniform u into a sample of f<sub>g</sub>', '把均勻的 u 變成 f<sub>g</sub> 的樣本'], ['u', 'the scaled hash, in [0, 1)', '縮放後的雜湊值，在 [0, 1)']],
+    [['g_\\ell(\\text{token},r)', 'the cell you selected in the table', '你在表中選的那一格'], [H('u', 'u'), 'its scaled hash', '它的縮放雜湊值'], [H('g', 'g'), 'its g-value', '它的 g 值']]],
+  tour: [
+    [['Y', 'one match: the N players (here a pair)', '一場比賽：N 個參賽者（這裡是一對）'], ['Y^*', 'players with the highest g in this layer (repeats kept)', '這一層 g 最高的參賽者（重複的也保留）'], [H('layer', '\\ell'), 'current layer', '目前的層'], ['y^\\ell_j', 'winner of match j in layer ℓ', '第 ℓ 層第 j 場的勝者'], ['\\mathrm{Unif}(Y^*)', 'pick uniformly: random tie-break', '均勻選一個：平手隨機決定']],
+    [[H('pl', 'p^{(\\ell)}(x)'), 'probability that x survives layer ℓ', 'x 撐過第 ℓ 層的機率'], ['p^{(0)}', 'the LLM distribution p<sub>LM</sub>', 'LLM 分布 p<sub>LM</sub>'], ['g_\\ell(x)', 'g-value of x in layer ℓ (0 or 1)', 'x 在第 ℓ 層的 g 值（0 或 1）'], [H('gbar', '\\bar g_\\ell'), 'probability mass on tokens with g = 1', 'g = 1 的 token 的機率總和']],
+    [['N', 'players per match (2 = non-distortionary)', '每場比賽人數（2 ＝ 無失真）'], ['m', 'number of layers (paper: 30)', '層數（論文：30）'], ['N^m', 'candidates needed if drawn literally', '照字面抽需要的候選數']]],
+  nodist: [
+    [['\\mathbb E_{r}', 'average over a uniformly random seed r', '對均勻隨機的種子 r 取平均'], [H('pw', 'P(\\mathcal S(p,r)=x)'), 'probability the sampler outputs x for this seed', '這個種子下取樣器輸出 x 的機率'], ['p(x)', 'the model\'s own probability of x', '模型本身給 x 的機率']],
+    [['g(x)', 'g-value of x (a fair coin over seeds)', 'x 的 g 值（對種子而言是公平硬幣）'], ['\\bar g', 'probability mass with g = 1', 'g = 1 的機率總和'], ['\\tfrac12', 'expected value of a Bernoulli(0.5) g', 'Bernoulli(0.5) g 的期望值']],
+    [[H('Eg', 'g')+'\\text{ of winner}', 'g-value of the token the tournament outputs', '錦標賽輸出的 token 的 g 值'], [H('C', 'C'), 'collision probability of p<sub>LM</sub>', 'p<sub>LM</sub> 的碰撞機率'], ['\\tfrac{1-C}{4}', 'the watermark\'s lift above ½ (one layer)', '浮水印讓 g 高出 ½ 的量（單層）']]],
+  detect: [
+    [['\\mathrm{Score}(x)', 'mean g-value of the text', '文字的平均 g 值'], [H('m', 'm'), 'number of layers', '層數'], [H('T', 'T'), 'number of (unmasked) tokens', '（未被遮罩的）token 數'], ['g_\\ell(x_t,r_t)', 'g-value of the t-th token in layer ℓ', '第 t 個 token 在第 ℓ 層的 g 值']],
+    [[H('al', '\\alpha_\\ell'), 'weight of layer ℓ, decreasing with ℓ', '第 ℓ 層的權重，隨 ℓ 遞減'], ['g_{t,\\ell}', 'short for g<sub>ℓ</sub>(x<sub>t</sub>, r<sub>t</sub>)', 'g<sub>ℓ</sub>(x<sub>t</sub>, r<sub>t</sub>) 的簡寫']],
+    [[H('th', '\\theta'), 'detection threshold', '偵測門檻'], ['Q_{0.99}', '99th percentile', '第 99 百分位數'], [H('tpr', '\\mathrm{TPR}'), 'true-positive rate: share of watermarked texts caught', '真陽性率：被抓到的有浮水印文字比例'], ['\\#', 'count', '個數']],
+    [['z', 'standard score under “no watermark”', '「沒有浮水印」假設下的標準分數'], ['\\sum g_{t,\\ell}', 'total of all g-values', '所有 g 值的總和'], ['mT/2', 'its expected value without watermark', '沒有浮水印時的期望值'], ['\\sqrt{mT/4}', 'its standard deviation without watermark', '沒有浮水印時的標準差']],
+    [['P(w\\mid g)', 'posterior probability the text is watermarked', '文字帶浮水印的後驗機率'], ['w,\\ \\bar w', 'watermarked / unwatermarked hypotheses', '有浮水印／沒有浮水印兩個假設'], ['\\sigma', 'sigmoid, turns log-odds into a probability', 'sigmoid，把對數勝算變成機率'], ['P(w)', 'prior: base rate of watermarked text', '先驗：有浮水印文字的基本比例'], ['f_g', 'g-value distribution (Bernoulli 0.5)', 'g 值分布（Bernoulli 0.5）']]],
+  spec: [
+    [[H('p', 'p'), 'draft model (small, fast)', '草稿模型（小、快）'], [H('q', 'q'), 'target model (large)', '目標模型（大）'], ['\\tilde x', 'a token proposed by the draft', '草稿提議的 token'], ['(q-p)_+', 'max(0, q − p), renormalised: used after a rejection', 'max(0, q − p) 再正規化：拒絕後用來重抽']],
+    [['p_{\\mathrm{wm}},\\ q_{\\mathrm{wm}}', 'watermarked versions of the two distributions', '兩個分布加了浮水印之後的版本'], [H('k1', 'k'), 'one shared key', '同一把共用金鑰']],
+    [[H('kD', 'k_D'), 'key for the draft model', '草稿模型用的金鑰'], [H('kT', 'k_T'), 'key for the target model and resampling', '目標模型與重抽用的金鑰']]],
+  results: [
+    [['\\text{ms}', 'milliseconds per generated token', '每生成一個 token 的毫秒數']],
+    [['\\Delta', 'watermarked minus unwatermarked rate', '有浮水印減去無浮水印的比率']],
+    [['H', 'seed window', '種子視窗'], ['m', 'tournament layers', '錦標賽層數'], ['N', 'players per match', '每場人數'], ['f_g', 'g-value distribution', 'g 值分布'], ['K', 'repeated context masking over K responses', '重複上下文遮罩涵蓋的回應數'], ['\\text{top-}k', 'decoding truncation', '解碼截斷']]]
+};
+function markFx(sec){ const body = $('#fg-' + sec + ' .fg-body'); if (!body) return; [...body.children].forEach((s, i) => s.classList.toggle('active', i === FXA[sec])); }
+/* a control with data-fx="sec:i" makes formula i of that section active and scrolls it into view in the pane */
+function fxFrom(e){
+  const h = e.target.closest && e.target.closest('[data-fx]'); if (!h) return;
+  const [sec, i] = h.dataset.fx.split(':'); FXA[sec] = +i; markFx(sec);
+  const step = $(`#fg-${sec} .fx-step[data-i="${i}"]`); if (step && paneMq.matches) paneReveal(step);
+}
+document.addEventListener('input', fxFrom, true); document.addEventListener('click', fxFrom, true);
+function paneReveal(el){ const pane = $('#fpane'), r = el.getBoundingClientRect(), pr = pane.getBoundingClientRect();
+  if (r.top < pr.top + 40 || r.bottom > pr.bottom - 20) pane.scrollTo({top: pane.scrollTop + r.top - pr.top - 60, behavior: 'smooth'}); }
+
+/* hover linking */
+let hotKey = null;
+function setHot(key){ $$('.hot').forEach(e => e.classList.remove('hot')); hotKey = key; if (key) $$(`[data-link~="${key}"]`).forEach(e => e.classList.add('hot')); }
+function reHot(){ if (hotKey) setHot(hotKey); }
+document.addEventListener('mouseover', e => { const el = e.target.closest && e.target.closest('[data-link]'); const k = el ? el.getAttribute('data-link').split(/\s+/)[0] : null; if (k !== hotKey) setHot(k); });
+
+/* ============================ shared state ============================ */
+const FRUITS = ['mango', 'lychee', 'papaya', 'durian'];
+const P0 = [0.50, 0.30, 0.15, 0.05];
+const PAPER_G = [[1, 0, 1], [0, 1, 0], [0, 0, 1], [1, 0, 0]];      // [token][layer-1], paper Fig. 2
+const PAPER_CANDS = [3, 0, 1, 0, 2, 1, 0, 0];                       // durian mango | lychee mango | papaya lychee | mango mango
+const ST = {tau: 1, H: 4, key: 'my-secret-key', swap: 0, gsrc: 'paper', gdist: 'bern', m: 3, gsel: [1, 2],
+  tour: null, tourStep: 0, tourDraw: 0, ndN: 2, ndView: 'avg', detT: 100, detM: 30, detTau: 0.7, detScore: 'mean', specAlg: 'fast'};
+const pTau = tau => { const w = P0.map(p => Math.pow(p, 1 / tau)), s = w.reduce((a, b) => a + b, 0); return w.map(x => x / s); };
+const collision = p => p.reduce((a, x) => a + x * x, 0);
+const entropy2 = p => -p.reduce((a, x) => a + (x > 0 ? x * Math.log2(x) : 0), 0);
+const CONTEXT = () => ['…', ST.swap ? 'your' : 'my', 'favourite', 'tropical', 'fruit', 'is'];
+const seedNow = () => hashStr(CONTEXT().slice(-ST.H).join('\u0001') + '\u0002' + ST.key);
+/* g-value of token i at layer l (1-based) with the current source; returns {g, u, h} */
+function gInfo(i, l){
+  if (ST.gsrc === 'paper') return {g: PAPER_G[i][l - 1], u: null, h: null};
+  const h = hashN(hashStr(FRUITS[i]), l, seedNow()), u = h / 4294967296;
+  return {g: ST.gdist === 'bern' ? (u >= 0.5 ? 1 : 0) : u, u, h};
+}
+const gVal = (i, l) => gInfo(i, l).g;
+const fmtG = g => Number.isInteger(g) ? String(g) : g.toFixed(2);
+function segBind(id, key, after, num = false){ $$('#' + id + ' button').forEach(b => b.addEventListener('click', () => {
+  ST[key] = num ? +b.dataset.v : b.dataset.v; segShow(id, ST[key]); after(); })); }
+function segShow(id, v){ $$('#' + id + ' button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v) === String(v))); }
+
+/* ============================ 00 why ============================ */
+FX.why = () => [
+  {name: ['Seed generator', '隨機種子產生器'], tex: String.raw`${H('wseed', 'r_t')} = f_r(x_{<t},\,${H('wkey', 'k')})`,
+   role: ['Gives a pseudorandom seed for step t from the text so far and the secret key.', '依前文與秘密金鑰，給第 t 步一個偽隨機種子。']},
+  {name: ['Sampling algorithm', '取樣演算法'], tex: String.raw`x_t = ${H('wsamp', '\\mathcal S')}\big(p_{\mathrm{LM}}(\cdot\mid x_{<t}),\ ${H('wseed', 'r_t')}\big)`,
+   role: ['Picks the next token in a way that correlates with r<sub>t</sub>. SynthID-Text uses Tournament sampling.', '挑出下一個 token，並讓它和 r<sub>t</sub> 產生相關性。SynthID-Text 用錦標賽取樣。']},
+  {name: ['Scoring function', '評分函數'], tex: String.raw`${H('wscore', '\\mathrm{Score}(x_1,\\dots,x_T;\\,k)')}\ \gtrless\ \theta`,
+   role: ['Measures that correlation using only the text and the key, then compares with a threshold θ.', '只用文字與金鑰量出這個相關性，再和門檻 θ 比較。']}
+];
+function whyView(){
+  const box = (x, y, w, h, l1, l2, o = {}) => `<g${o.href ? ` style="cursor:pointer" data-href="${o.href}"` : ''}><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${o.blue ? '#16233D' : '#161D2B'}" stroke="${o.blue ? '#8CB8FF' : '#2F3A50'}" stroke-width="${o.blue ? 1.6 : 1}"${lk(o.lk)}/>${tx(x + w / 2, y + (l2 ? h / 2 - 3 : h / 2 + 4), l1, {a: 'middle', fs: 12, w: 600, sans: true, c: o.blue ? '#8CB8FF' : '#E7EBF3'})}${l2 ? tx(x + w / 2, y + h / 2 + 13, l2, {a: 'middle', fs: 10.5, c: '#AEB7CA'}) : ''}</g>`;
+  const ar = (x1, y1, x2, y2, c = '#7C869C') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="1.4" marker-end="url(#ah)"/>`;
+  let s = `<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#7C869C"/></marker></defs>`;
+  s += tx(10, 18, T('Ordinary LLM generation', '一般的 LLM 生成'), {fs: 11, w: 600, c: '#7C869C', sans: true});
+  s += box(10, 28, 120, 40, T('text so far', '前文'), 'x<t') + ar(130, 48, 160, 48) + box(160, 28, 100, 40, 'LLM') + ar(260, 48, 290, 48)
+    + box(290, 28, 120, 40, 'p_LM(·|x<t)') + ar(410, 48, 440, 48) + box(440, 28, 80, 40, T('sample', '取樣')) + ar(520, 48, 550, 48) + box(550, 28, 80, 40, 'x_t');
+  s += tx(10, 104, T('Generative watermark: generation', '生成式浮水印：生成'), {fs: 11, w: 600, c: '#7C869C', sans: true});
+  s += box(10, 114, 120, 40, T('watermark key k', '浮水印金鑰 k'), '', {lk: 'wkey'}) + ar(130, 134, 160, 134)
+    + box(160, 114, 130, 40, T('seed generator', '隨機種子產生器'), '→ r_t', {blue: true, href: '#seed', lk: 'wseed'});
+  s += box(10, 168, 120, 40, T('text so far', '前文'), 'x<t') + ar(130, 188, 160, 188) + box(160, 168, 130, 40, 'LLM', 'p_LM(·|x<t)') + ar(290, 188, 330, 166) + ar(290, 134, 330, 152);
+  s += box(330, 136, 150, 46, T('sampling algorithm', '取樣演算法'), T('Tournament', '錦標賽取樣'), {blue: true, href: '#tour', lk: 'wsamp'}) + ar(480, 159, 520, 159) + box(520, 139, 110, 40, 'x_t', T('append & repeat', '接上、重複'));
+  s += tx(10, 238, T('Generative watermark: detection', '生成式浮水印：偵測'), {fs: 11, w: 600, c: '#7C869C', sans: true});
+  s += box(10, 248, 150, 40, 'x_1 … x_T + k', T('no LLM needed', '不需要 LLM')) + ar(160, 268, 200, 268)
+    + box(200, 248, 150, 40, T('scoring function', '評分函數'), 'Score(x)', {blue: true, href: '#detect', lk: 'wscore'}) + ar(350, 268, 390, 268)
+    + box(390, 248, 100, 40, T('threshold', '門檻'), 'θ') + ar(490, 268, 520, 268) + box(520, 248, 110, 40, T('watermarked?', '有浮水印？'), T('yes / no', '是／否'));
+  const svg = $('#why-svg'); svg.innerHTML = s; paintLinks(svg);
+}
+$('#why-svg').addEventListener('click', e => { const g = e.target.closest('[data-href]'); if (g) location.hash = g.dataset.href; });
+
+/* ============================ 01 LLM distribution ============================ */
+FX.lm = () => { const p = pTau(ST.tau), C = collision(p);
+  return [
+    {name: ['Temperature', '溫度'], tex: String.raw`p_{${H('tau', '\\tau')}}(x)=\frac{p(x)^{1/${H('tau', '\\tau')}}}{\sum_{y}p(y)^{1/${H('tau', '\\tau')}}}\qquad ${H('tau', '\\tau')}=${ST.tau.toFixed(2)}`,
+     role: ['Same as dividing the logits by τ. τ < 1 sharpens the distribution, τ > 1 flattens it.', '等同把 logit 除以 τ。τ < 1 讓分布更尖，τ > 1 更平。']},
+    {name: ['Collision probability', '碰撞機率'], tex: String.raw`${H('C', 'C')}=\sum_x p(x)^2=${f3(C)}\qquad 1-${H('C', 'C')}=${f3(1 - C)}`,
+     role: ['Chance that two independent draws are the same token. Only when they differ (prob. 1 − C) can a tournament match favour one of them.', '獨立抽兩次是同一個 token 的機率。只有兩者不同（機率 1 − C）時，比賽才能偏好其中一個。']},
+    {name: ['Entropy', '熵'], tex: String.raw`${H('Hn', '\\mathcal H')}=-\sum_x p(x)\log_2 p(x)=${f2(entropy2(p))}\ \text{bits}`,
+     role: ['Shannon entropy, for comparison. Both drop as the model becomes more certain.', 'Shannon 熵，對照用。模型越確定，兩者都越低。']}
+  ]; };
+function lmView(){
+  const p = pTau(ST.tau), C = collision(p);
+  $('#lm-tauv').textContent = ST.tau.toFixed(2);
+  $('#lm-bars').innerHTML = FRUITS.map((f, i) => `<div class="barrow" data-tip="p<sub>τ</sub>(${f}) = ${f3(p[i])}"><span class="w">${f}</span><span class="b"><i style="width:${(p[i] * 100).toFixed(1)}%"></i></span><span class="p">${f3(p[i])}</span></div>`).join('');
+  $('#lm-scores').innerHTML = stat([
+    [T('collision C', '碰撞機率 C'), f3(C), T('same token twice', '兩次抽到同一個'), '', 'C'],
+    ['1 − C', f3(1 - C), T('two players differ', '兩個參賽者不同'), '#5FD3A0', 'C'],
+    [T('entropy', '熵'), f2(entropy2(p)) + ' bit', '', '', 'Hn']]);
+  $('#lm-note').innerHTML = ST.tau < 0.45 ? T('Almost always “mango”: most matches would be mango vs mango, so the tournament has little room to embed anything.', '幾乎總是 mango：大部分比賽都是 mango 對 mango，錦標賽幾乎沒有空間嵌入浮水印。')
+    : T(`About ${Math.round((1 - C) * 100)}% of matches have two different players. Section 05 shows the watermark's strength grows with exactly this number.`, `約 ${Math.round((1 - C) * 100)}% 的比賽兩個參賽者不同。第 05 節會看到，浮水印強度正是隨這個數字增加。`);
+  paintLinks($('#lm'));
+  drawFx('lm');
+}
+$('#lm-tau').addEventListener('input', e => { ST.tau = +e.target.value; lmView(); tourReset(); tourView(); ndView(); });
+
+/* ============================ 02 seed ============================ */
+FX.seed = () => { const ctx = CONTEXT(), win = ctx.slice(-ST.H);
+  return [
+    {name: ['Sliding-window seed', '滑動視窗種子'], tex: String.raw`${H('seed', 'r_t')}=h\big(${H('win', 'x_{t-' + ST.H + '},\\dots,x_{t-1}')},\ ${H('key', 'k')}\big)`,
+     role: [`Only the last <b>H = ${ST.H}</b> tokens and the key enter the hash. The paper uses H = 4.`, `只有最後 <b>H = ${ST.H}</b> 個 token 和金鑰進入雜湊。論文用 H = 4。`]},
+    {name: ['This example', '本例'], tex: String.raw`${H('seed', 'r_t')}=h\big(${H('win', win.map(w => '\\text{' + w.replace('…', '\\dots') + '}').join(',\\,'))},\ ${H('key', 'k')}\big)=\texttt{${hex(seedNow())}}`,
+     role: ['The detector recomputes exactly this from the text and the key.', '偵測器從文字與金鑰重算出的就是這個值。']},
+    {name: ['Key randomises the seed', '金鑰讓種子隨機'], tex: String.raw`\Pr_{${H('key', 'k')}\sim\mathrm{Unif}(\mathcal R)}\big[f_r(x_{<t},${H('key', 'k')})\big]=\mathrm{Unif}(\mathcal R),\quad \mathcal R=\{0,1\}^{n_{\mathrm{sec}}}`,
+     role: ['Requirement from Methods: over random keys, every context gets a uniformly random seed. h is assumed to be a pseudorandom function family.', 'Methods 的要求：金鑰隨機時，任何上下文的種子都是均勻隨機的。h 假設為偽隨機函數族。']}
+  ]; };
+function seedView(){
+  const ctx = CONTEXT(), n = ctx.length, r = seedNow();
+  const other = (() => { const s = ST.swap; ST.swap = 1 - s; const v = seedNow(); ST.swap = s; return v; })();
+  $('#seed-Hv').textContent = ST.H;
+  $('#seed-toks').innerHTML = ctx.map((w, i) => `<span class="tok${i >= n - ST.H ? ' win' : ''}${i === 1 && ST.swap ? ' chg' : ''}"${i >= n - ST.H ? ' data-link="win"' : ''}>${esc(w)}</span>`).join('') + '<span class="tok next">x<sub>t</sub> = ?</span>';
+  $('#seed-out').textContent = hex(r);
+  $('#seed-note').innerHTML = (r === other
+    ? T(`“my” ↔ “your” gives the <b>same</b> seed: the 5th-last token is outside the H = ${ST.H} window.`, `my ↔ your 得到<b>同一個</b>種子：倒數第 5 個詞在 H = ${ST.H} 的視窗外。`)
+    : T(`“my” ↔ “your” gives a <b>different</b> seed (${hex(other)}): with H = ${ST.H} it is inside the window.`, `my ↔ your 得到<b>不同</b>的種子（${hex(other)}）：H = ${ST.H} 時它在視窗內。`))
+    + ' ' + T('Change one character of the key and the seed changes completely.', '金鑰改一個字元，種子就完全不同。');
+  paintLinks($('#seed'));
+  drawFx('seed');
+}
+$('#seed-H').addEventListener('input', e => { ST.H = +e.target.value; afterSeed(); });
+$('#seed-key').addEventListener('input', e => { ST.key = e.target.value; afterSeed(); });
+segBind('seed-swap', 'swap', () => afterSeed(), true);
+function afterSeed(){ seedView(); if (ST.gsrc === 'seed') { gView(); tourReset(); tourView(); ndView(); } }
+
+/* ============================ 03 g-values ============================ */
+FX.gval = () => { const [i, l] = ST.gsel, info = gInfo(i, l);
+  const live = ST.gsrc === 'paper'
+    ? String.raw`g_{${l}}(\text{${FRUITS[i]}},r)=${H('g', fmtG(info.g))}\quad(\text{${T('given in Fig. 2', '論文圖 2 給定')}})`
+    : String.raw`g_{${l}}(\text{${FRUITS[i]}},r)=${H('Fg', 'F_g^{-1}')}\!\big(${H('u', f3(info.u))}\big)=${H('g', fmtG(info.g))}`;
+  return [
+    {name: ['g-value (Definition 4)', 'g 值（定義 4）'], tex: String.raw`${H('g', 'g_\\ell(x,r)')}=${H('Fg', 'F_g^{-1}')}\!\left(${H('u', '\\frac{h(x,\\ell,r)}{2^{n_{\\mathrm{sec}}}}')}\right)`,
+     role: ['Hash (token, layer, seed) to an n<sub>sec</sub>-bit integer, divide by 2<sup>n<sub>sec</sub></sup> to get u ≈ Uniform[0,1], then inverse-transform it into a sample of f<sub>g</sub>. This page uses a 32-bit toy hash.', '把（token, 層, 種子）雜湊成 n<sub>sec</sub> 位元整數，除以 2<sup>n<sub>sec</sub></sup> 得到 u ≈ Uniform[0,1]，再用反轉換變成 f<sub>g</sub> 的樣本。本頁用 32 位元的玩具雜湊。']},
+    {name: ['Inverse CDF', '反累積分布函數'], tex: ST.gdist === 'bern'
+      ? String.raw`${H('Fg', 'F_g^{-1}')}(u)=\begin{cases}0 & u<\tfrac12\\ 1 & u\ge\tfrac12\end{cases}\quad(\mathrm{Bernoulli}(0.5))`
+      : String.raw`${H('Fg', 'F_g^{-1}')}(u)=u\quad(\mathrm{Uniform}[0,1])`,
+     role: ['Bernoulli(0.5) is the paper\'s main choice: many layers of weak 0/1 evidence. Uniform gives more evidence per layer but uses up entropy faster (Supplementary H.4.1).', 'Bernoulli(0.5) 是論文的主要選擇：很多層、每層只有 0/1 的弱證據。Uniform 每層證據較多，但更快用光熵（補充資料 H.4.1）。']},
+    {name: ['Selected cell', '選中的這一格'], tex: live, role: ['Click any cell in the table to change it.', '點表格中任一格可以換。']}
+  ]; };
+function gView(){
+  $('#g-mv').textContent = ST.m;
+  if (ST.gsel[1] > ST.m) ST.gsel[1] = ST.m;
+  const head = '<thead><tr><th>token</th><th>p<sub>LM</sub></th>' + Array.from({length: ST.m}, (_, l) => `<th>g<sub>${l + 1}</sub></th>`).join('') + '</tr></thead>';
+  const p = pTau(ST.tau);
+  const body = FRUITS.map((f, i) => '<tr><td><code>' + f + '</code></td><td class="num">' + f2(p[i]) + '</td>' + Array.from({length: ST.m}, (_, l) => {
+    const info = gInfo(i, l + 1), sel = ST.gsel[0] === i && ST.gsel[1] === l + 1;
+    const tipS = info.h == null ? T('given in paper Fig. 2', '論文圖 2 給定') : `h = ${hex(info.h)}<br>u = h / 2³² = ${f3(info.u)}<br>g = F⁻¹(u) = ${fmtG(info.g)}`;
+    const cls = ST.gdist === 'bern' || ST.gsrc === 'paper' ? (info.g >= 0.5 ? 'one' : 'zero') : (info.g >= 0.5 ? 'one' : 'zero');
+    return `<td class="gcell ${cls}${sel ? ' sel' : ''}" data-i="${i}" data-l="${l + 1}" data-link="g" data-tip="${esc(tipS)}">${fmtG(info.g)}</td>`;
+  }).join('') + '</tr>').join('');
+  $('#g-table').innerHTML = head + '<tbody>' + body + '</tbody>';
+  const ones = l => FRUITS.filter((_, i) => gVal(i, l) >= 0.5).join(', ');
+  $('#g-note').innerHTML = (ST.gsrc === 'paper'
+    ? T('These are the paper\'s values. Note mango (0.50) and durian (0.05) both have g₁ = 1: the g-values ignore the probabilities.', '這是論文給的值。注意 mango（0.50）和 durian（0.05）的 g₁ 都是 1：g 值完全不看機率。')
+    : T(`Computed from seed ${hex(seedNow())}. Change the key in 02 and the whole table reshuffles.`, `由種子 ${hex(seedNow())} 算出。在 02 改金鑰，整張表就重新洗牌。`))
+    + ' ' + T(`Layer 1 favours: ${ones(1) || '—'}.`, `第 1 層偏好：${ones(1) || '—'}。`);
+  paintLinks($('#gval'));
+  drawFx('gval');
+}
+$('#g-table').addEventListener('click', e => { const c = e.target.closest('.gcell'); if (!c) return; ST.gsel = [+c.dataset.i, +c.dataset.l]; FXA.gval = 2; gView(); });
+segBind('g-src', 'gsrc', () => { if (ST.gsrc === 'paper') { ST.gdist = 'bern'; ST.m = 3; $('#g-m').value = 3; segShow('g-dist', 'bern'); } afterG(); });
+segBind('g-dist', 'gdist', () => { if (ST.gsrc === 'paper' && ST.gdist !== 'bern') { ST.gsrc = 'seed'; segShow('g-src', 'seed'); } afterG(); });
+$('#g-m').addEventListener('input', e => { ST.m = +e.target.value; if (ST.gsrc === 'paper' && ST.m !== 3) { ST.gsrc = 'seed'; segShow('g-src', 'seed'); } afterG(); });
+function afterG(){ gView(); tourReset(); tourView(); ndView(); }
+
+/* ============================ 04 tournament ============================ */
+/* winner distribution after one N = 2 layer, any g (Supplementary Corollary 12): p'(x) = p(x)[p(V = g(x)) + 2 p(V < g(x))] */
+function layerWM(p, g){ return p.map((px, i) => { let eq = 0, lt = 0; p.forEach((py, j) => { if (g[j] === g[i]) eq += py; else if (g[j] < g[i]) lt += py; }); return px * (eq + 2 * lt); }); }
+function tourReset(){ ST.tour = null; ST.tourStep = 0; }
+function tourBuild(){
+  const m = ST.m, n = 1 << m, p = pTau(ST.tau), r = rng(1234 + ST.tourDraw * 7);
+  let cands;
+  if (ST.tourDraw === 0 && m === 3 && ST.tau === 1) cands = PAPER_CANDS.slice();
+  else cands = Array.from({length: n}, () => { let u = r(), x = 3; for (let i = 0; i < 4; i++) { u -= p[i]; if (u <= 0) { x = i; break; } } return x; });
+  const layers = [cands], ties = [];
+  for (let l = 1; l <= m; l++) { const prev = layers[l - 1], next = [], tl = [];
+    for (let j = 0; j < prev.length; j += 2) { const a = prev[j], b = prev[j + 1], ga = gVal(a, l), gb = gVal(b, l);
+      let w; if (ga > gb) w = 0; else if (gb > ga) w = 1; else w = r() < 0.5 ? 0 : 1;
+      next.push(w ? b : a); tl.push({w, tie: ga === gb}); }
+    layers.push(next); ties.push(tl); }
+  ST.tour = {layers, ties};
+}
+FX.tour = () => { const l = Math.max(1, Math.min(ST.m, ST.tourStep || 1)), p = pTau(ST.tau);
+  let pl = p.slice(); for (let k = 1; k < l; k++) pl = layerWM(pl, FRUITS.map((_, i) => gVal(i, k)));
+  const gbar = FRUITS.reduce((a, _, i) => a + (gVal(i, l) >= 1 ? pl[i] : 0), 0);
+  return [
+    {name: ['One match (Algorithm 2, lines 4–6)', '一場比賽（演算法 2 第 4–6 行）'], tex: String.raw`Y^*=\big[\,y\in Y:\ g_{${H('layer', '\\ell')}}(y,r_t)=\max_{y'\in Y} g_{${H('layer', '\\ell')}}(y',r_t)\big],\quad y^{${H('layer', '\\ell')}}_j\sim\mathrm{Unif}(Y^*)\qquad ${H('layer', '\\ell')}=${l}`,
+     role: ['Y is one pair of players. Keep those with the highest g in this layer, then pick one uniformly (a random tie-break).', 'Y 是一對參賽者。留下這一層 g 最高的，再從中均勻選一個（平手時隨機）。']},
+    {name: ['Vectorised layer (N = 2, Bernoulli)', '向量化的一層（N = 2、Bernoulli）'], tex: String.raw`${H('pl', 'p^{(\\ell)}(x)')}=p^{(\\ell-1)}(x)\,\big(1+g_\ell(x)-${H('gbar', '\\bar g_\\ell')}\big),\quad ${H('gbar', '\\bar g_\\ell')}=\sum_{y:\,g_\ell(y)=1}p^{(\\ell-1)}(y)` + (ST.gdist === 'bern' ? String.raw`=${f3(gbar)}` : ''),
+     role: ['Supplementary Corollary 14: tokens with g = 1 are multiplied by 2 − ḡ, tokens with g = 0 by 1 − ḡ. Apply m times, then sample once. For other g-distributions use p(x)[p(V = g(x)) + 2p(V &lt; g(x))] (Corollary 12).', '補充資料系理 14：g = 1 的 token 乘上 2 − ḡ，g = 0 的乘上 1 − ḡ。套用 m 次，最後抽一次。其他 g 值分布用 p(x)[p(V = g(x)) + 2p(V &lt; g(x))]（系理 12）。']},
+    {name: ['Number of candidates', '候選數'], tex: String.raw`N^{m}=2^{${ST.m}}=${1 << ST.m}\qquad(\text{${T('paper', '論文')}}:\ 2^{30}\approx1.07\times10^{9})`,
+     role: ['Why the vectorised form is used in practice.', '這就是實務上改用向量化形式的原因。']}
+  ]; };
+function tourView(){
+  if (!ST.tour) tourBuild();
+  const {layers, ties} = ST.tour, m = ST.m, n = 1 << m, step = ST.tourStep;
+  const W = 640, rowH = n > 8 ? 22 : 32, Hh = Math.max(200, n * rowH + 40), colW = (W - 40) / (m + 1), bw = Math.min(96, colW - 18), bh = n > 8 ? 18 : 24;
+  const ys = [Array.from({length: n}, (_, i) => 26 + i * rowH + rowH / 2)];
+  for (let l = 1; l <= m; l++) ys.push(ys[l - 1].filter((_, i) => i % 2 === 0).map((y, j) => (ys[l - 1][2 * j] + ys[l - 1][2 * j + 1]) / 2));
+  let s = '';
+  for (let l = 0; l <= m; l++) s += tx(20 + l * colW + bw / 2, 14, l === 0 ? T('candidates', '候選') : T(`layer ${l}`, `第 ${l} 層`) + (l <= m ? ` (g${l})` : ''), {a: 'middle', fs: 10.5, c: l === step ? '#F4C26B' : '#7C869C', sans: true, lk: l && l === step ? 'layer' : ''});
+  for (let l = 0; l <= m; l++) layers[l].forEach((tok, i) => {
+    const x = 20 + l * colW, y = ys[l][i], shown = l <= step;
+    const lost = l < step && ties[l] && ties[l][i >> 1].w !== (i & 1);
+    if (l < m && shown && l < step) { const px = 20 + (l + 1) * colW, py = ys[l + 1][i >> 1];
+      s += `<path d="M${x + bw},${y} H${x + bw + (colW - bw) / 2} V${py} H${px}" fill="none" stroke="${lost ? '#2F3A50' : '#8CB8FF'}" stroke-width="${lost ? 1 : 1.6}"/>`; }
+    if (!shown) { s += `<rect x="${x}" y="${y - bh / 2}" width="${bw}" height="${bh}" rx="5" fill="none" stroke="#232B3B" stroke-dasharray="3 3"/>`; return; }
+    const final = l === m, gNext = l < m ? gVal(tok, l + 1) : null;
+    s += `<rect x="${x}" y="${y - bh / 2}" width="${bw}" height="${bh}" rx="5" fill="${final ? '#2A2314' : '#161D2B'}" stroke="${final ? '#F4C26B' : lost ? '#232B3B' : '#3B5E99'}" opacity="${lost ? .45 : 1}"/>`;
+    s += tx(x + 8, y + 4, FRUITS[tok], {fs: n > 8 ? 10 : 11.5, c: final ? '#F4C26B' : lost ? '#7C869C' : '#E7EBF3'});
+    if (gNext != null) s += tx(x + bw - 6, y + 4, fmtG(gNext), {a: 'end', fs: 10.5, w: 700, c: gNext >= 0.5 ? '#5FD3A0' : '#7C869C', lk: l + 1 === step + 1 ? 'layer' : ''});
+    if (l > 0 && l <= step && ties[l - 1][i].tie) s += tx(x + bw / 2, y - bh / 2 - 3, T('tie → coin', '平手→擲硬幣'), {a: 'middle', fs: 8.5, c: '#C2B4FF', sans: true});
+  });
+  const svg = $('#tour-svg'); svg.setAttribute('viewBox', `0 0 ${W} ${Hh}`); svg.innerHTML = s; paintLinks(svg);
+  /* vectorised table */
+  const p = pTau(ST.tau); const dists = [p]; for (let l = 1; l <= m; l++) dists.push(layerWM(dists[l - 1], FRUITS.map((_, i) => gVal(i, l))));
+  const hi = l => l === step ? ' class="hi"' : '';
+  $('#tour-table').innerHTML = '<thead><tr><th>token</th>' + dists.map((_, l) => `<th${hi(l)}${l ? ' data-link="pl"' : ''}>p<sup>(${l})</sup></th>`).join('') + '</tr></thead><tbody>'
+    + FRUITS.map((f, i) => `<tr class="colhi"><td><code>${f}</code></td>` + dists.map((d, l) => `<td class="num${l === step ? ' hi' : ''}">${f3(d[i])}</td>`).join('') + '</tr>').join('') + '</tbody>';
+  const win = step === m ? FRUITS[layers[m][0]] : null;
+  $('#tour-note').innerHTML = win ? T(`Winner: <b>${win}</b> → x<sub>t</sub>. ${ST.tourDraw === 0 && m === 3 && ST.tau === 1 && ST.gsrc === 'paper' ? 'These are the candidates of paper Fig. 2.' : ''}`, `勝者：<b>${win}</b> → x<sub>t</sub>。${ST.tourDraw === 0 && m === 3 && ST.tau === 1 && ST.gsrc === 'paper' ? '這是論文圖 2 的候選。' : ''}`)
+    : T(`Layer ${step} of ${m} done. Press “Next layer”.`, `已完成 ${step} / ${m} 層。按「下一層」。`);
+  const pm = dists[m], gainTop = FRUITS.map((f, i) => [f, pm[i] / p[i]]).sort((a, b) => b[1] - a[1])[0];
+  $('#tour-note2').innerHTML = T(`After ${m} layers, ${gainTop[0]} is ${f2(gainTop[1])}× as likely as without the watermark, for <b>this</b> seed. Draw many times and the winners follow column p<sup>(${m})</sup>.`, `${m} 層後，在<b>這個</b>種子下 ${gainTop[0]} 的機率是沒加浮水印時的 ${f2(gainTop[1])} 倍。重抽很多次，勝者的頻率會符合 p<sup>(${m})</sup> 那一欄。`);
+  FXA.tour = FXA.tour ?? 0; drawFx('tour');
+}
+$('#tour-step').addEventListener('click', () => { ST.tourStep = Math.min(ST.m, ST.tourStep + 1); tourView(); });
+$('#tour-all').addEventListener('click', () => { ST.tourStep = ST.m; tourView(); });
+$('#tour-reset').addEventListener('click', () => { ST.tourStep = 0; tourView(); });
+$('#tour-draw').addEventListener('click', () => { ST.tourDraw++; tourReset(); tourView(); });
+
+/* ============================ 05 non-distortion ============================ */
+/* exact single-layer tournament with N players: enumerate every N-tuple of candidates */
+function singleLayerExact(p, g, N){
+  const V = p.length, out = new Array(V).fill(0), idx = new Array(N).fill(0);
+  const total = Math.pow(V, N);
+  for (let c = 0; c < total; c++) {
+    let k = c, pr = 1; for (let j = 0; j < N; j++) { idx[j] = k % V; k = Math.floor(k / V); pr *= p[idx[j]]; }
+    if (!pr) continue;
+    let mx = -Infinity; for (let j = 0; j < N; j++) mx = Math.max(mx, g[idx[j]]);
+    const win = idx.filter(i => g[i] === mx);
+    win.forEach(i => { out[i] += pr / win.length; });
+  }
+  return out;
+}
+function ndCompute(){
+  const p = pTau(ST.tau), N = ST.ndN;
+  if (ST.ndView === 'one') { const g = FRUITS.map((_, i) => gInfo(i, 1).g >= 0.5 ? 1 : 0); const w = singleLayerExact(p, g, N);
+    return {p, w, Eg: w.reduce((a, x, i) => a + x * g[i], 0), g}; }
+  const avg = new Array(4).fill(0); let Eg = 0;
+  for (let mask = 0; mask < 16; mask++) { const g = [0, 1, 2, 3].map(i => (mask >> i) & 1), w = singleLayerExact(p, g, N);
+    w.forEach((x, i) => { avg[i] += x / 16; Eg += x * g[i] / 16; }); }
+  return {p, w: avg, Eg};
+}
+FX.nodist = () => { const p = pTau(ST.tau), C = collision(p), {Eg} = ndCompute();
+  return [
+    {name: ['Single-token non-distortion (Def. 16)', '單 token 無失真（定義 16）'], tex: String.raw`\mathbb E_{r\sim\mathrm{Unif}(\mathcal R)}\big[\,${H('pw', 'P(\\mathcal S(p,r)=x)')}\,\big]=p(x)\qquad\text{for all }x`,
+     role: ['Averaged over seeds, the sampler returns x exactly as often as the model would. True for N = 2 (Theorems 17–18), false for N &gt; 2 (Theorem 19).', '對種子取平均，取樣器回傳 x 的頻率和模型完全一樣。N = 2 時成立（定理 17–18），N &gt; 2 時不成立（定理 19）。']},
+    {name: ['Why N = 2 works (one line)', '為什麼 N = 2 成立（一行）'], tex: String.raw`\mathbb E_r\big[p(x)(1+g(x)-\bar g)\big]=p(x)\Big(1+\tfrac12-\underbrace{\textstyle\sum_y p(y)\tfrac12}_{=\,1/2}\Big)=p(x)`,
+     role: ['Every g is an independent fair coin under a random seed, so E[g(x)] = E[ḡ] = ½: the boost and the cut cancel. (Derived on this page from Supplementary Corollary 14.)', '在隨機種子下每個 g 都是獨立的公平硬幣，所以 E[g(x)] = E[ḡ] = ½，放大與縮小剛好抵銷。（本頁由補充資料系理 14 推得。）']},
+    {name: ['Watermark strength (Corollary 27)', '浮水印強度（系理 27）'], tex: String.raw`\mathbb E[${H('Eg', 'g')}\text{ of winner}]=\tfrac12+\frac{1-${H('C', 'C')}}{4}=${f3(0.5 + (1 - C) / 4)}\qquad(${T('exact here', '本圖精確值')}: ${f3(Eg)})`,
+     role: ['N = 2, Bernoulli(0.5). Unwatermarked text averages ½; the lift grows with 1 − C, the chance two candidates differ. Uniform g gives ½ + (1 − C)/6.', 'N = 2、Bernoulli(0.5)。無浮水印時平均 ½；提升量隨 1 − C（兩個候選不同的機率）增加。Uniform g 則是 ½ + (1 − C)/6。']}
+  ]; };
+function ndView(){
+  const {p, w, Eg, g} = ndCompute(), C = collision(p), N = ST.ndN;
+  const maxd = Math.max(...w.map((x, i) => Math.abs(x - p[i])));
+  $('#nd-bars').innerHTML = FRUITS.map((f, i) => `<div class="barrow" data-link="pw" data-tip="p<sub>LM</sub> = ${f3(p[i])}<br>${ST.ndView === 'avg' ? 'E<sub>r</sub>[p<sub>wm</sub>]' : 'p<sub>wm</sub>'} = ${f3(w[i])}"><span class="w">${f}${g ? ` <small style="color:${g[i] ? '#5FD3A0' : '#7C869C'}">g=${g[i]}</small>` : ''}</span><span class="b"><i style="width:${(w[i] * 100).toFixed(1)}%"></i><i class="ref" style="width:${(p[i] * 100).toFixed(1)}%"></i></span><span class="p">${f3(w[i])}</span></div>`).join('');
+  const theory = N === 2 ? f3(0.5 + (1 - C) / 4) : '—';
+  $('#nd-scores').innerHTML = stat([
+    [T('max |P − p|', '最大 |P − p|'), maxd < 5e-12 ? '0' : f3(maxd), ST.ndView === 'avg' ? (maxd < 5e-12 ? T('non-distortionary', '無失真') : T('distortionary', '有失真')) : T('one seed is biased', '單一種子必有偏差'), maxd < 5e-12 ? '#5FD3A0' : '#FF7B8B', 'pw'],
+    [T('E[g] of winner', '勝者的 E[g]'), f3(Eg), T('½ without watermark', '無浮水印時 ½'), '', 'Eg'],
+    [T('theory (N = 2)', '理論值（N = 2）'), theory, '½ + (1 − C)/4', '', 'C']]);
+  $('#nd-note').innerHTML = ST.ndView === 'one'
+    ? T('For one seed the winner is pulled towards tokens with g₁ = 1. Switch to “average over seeds”.', '單一種子下，勝者被拉向 g₁ = 1 的 token。切到「對所有種子平均」看看。')
+    : N === 2 ? T('Averaged over all seeds the blue bars sit exactly on the grey ticks: N = 2 does not change the distribution, yet E[g] of the winner is above ½. That gap is the watermark.', '對所有種子平均後，藍條剛好落在灰色刻線上：N = 2 不改變分布，但勝者的 E[g] 高於 ½。這個差距就是浮水印。')
+    : T(`With N = ${N} the average no longer matches p<sub>LM</sub>: probability leaks between tokens. The watermark is stronger (E[g] higher), at a quality cost: the distortionary setting.`, `N = ${N} 時平均不再等於 p<sub>LM</sub>：機率在 token 之間挪移。浮水印更強（E[g] 更高），代價是品質：這就是有失真設定。`);
+  paintLinks($('#nodist'));
+  drawFx('nodist');
+}
+segBind('nd-N', 'ndN', ndView, true);
+segBind('nd-view', 'ndView', ndView);
+
+/* ============================ 06 detection ============================ */
+const DET = {V: 24, S: 4.5, NW: 120, NU: 300, TMAX: 300, H: 4, KEY: 0x5EED, cache: new Map(), job: 0};
+function genText(id, tau, m, wm){
+  const {V, S, TMAX, H: Hw, KEY} = DET, r = rng(id * 7919 + 17), toks = [1, 2, 3, 4].map(i => (id * 31 + i) % V), seen = new Set();
+  const out = new Uint8Array(TMAX * m).fill(255), z = new Float64Array(V), p = new Float64Array(V), g = new Uint8Array(V);
+  for (let t = 0; t < TMAX; t++) {
+    let mx = -1e9; for (let i = 0; i < V; i++) { z[i] = gauss(r) * S / tau; if (z[i] > mx) mx = z[i]; }
+    let s = 0; for (let i = 0; i < V; i++) { p[i] = Math.exp(z[i] - mx); s += p[i]; } for (let i = 0; i < V; i++) p[i] /= s;
+    const w = toks.slice(-Hw), ctx = w.join(','), masked = seen.has(ctx); seen.add(ctx);
+    const seed = hashN(...w, KEY);
+    if (wm && !masked) for (let l = 1; l <= m; l++) { let gb = 0; for (let i = 0; i < V; i++) { g[i] = hashN(i, l, seed) >>> 31; if (g[i]) gb += p[i]; } for (let i = 0; i < V; i++) p[i] *= (1 + g[i] - gb); }
+    let u = r(), x = V - 1; for (let i = 0; i < V; i++) { u -= p[i]; if (u <= 0) { x = i; break; } }
+    if (!masked) for (let l = 1; l <= m; l++) out[t * m + l - 1] = hashN(x, l, seed) >>> 31;
+    toks.push(x);
+  }
+  return out;
+}
+function detData(cb){
+  const key = ST.detTau + '|' + ST.detM;
+  if (DET.cache.has(key)) return cb(DET.cache.get(key));
+  const job = ++DET.job, tau = ST.detTau, m = ST.detM, W = [], U = [];
+  $('#det-busy').textContent = T('generating toy texts…', '正在產生玩具文字…');
+  const total = DET.NW + DET.NU; let i = 0;
+  (function chunk(){
+    if (job !== DET.job) return;
+    const end = Math.min(total, i + 30);
+    for (; i < end; i++) { if (i < DET.NW) W.push(genText(i, tau, m, true)); else U.push(genText(100000 + i, tau, m, false)); }
+    if (i < total) { $('#det-busy').textContent = T(`generating toy texts… ${Math.round(i / total * 100)}%`, `正在產生玩具文字… ${Math.round(i / total * 100)}%`); setTimeout(chunk, 0); return; }
+    const d = {W, U, m}; DET.cache.set(key, d); $('#det-busy').textContent = ''; cb(d);
+  })();
+}
+const detAlpha = m => { if (m === 1) return [1]; const a = Array.from({length: m}, (_, l) => 10 - 9 * l / (m - 1)), s = a.reduce((x, y) => x + y, 0); return a.map(x => x * m / s); };
+function scoreText(o, m, T_, alpha){ let s = 0, c = 0; for (let t = 0; t < T_; t++) { if (o[t * m] === 255) continue; c++; for (let l = 0; l < m; l++) s += alpha[l] * o[t * m + l]; } return c ? s / (c * m) : 0.5; }
+function tprAt(d, T_, alpha){ const us = d.U.map(o => scoreText(o, d.m, T_, alpha)).sort((a, b) => a - b), th = us[Math.floor(0.99 * us.length)];
+  const ws = d.W.map(o => scoreText(o, d.m, T_, alpha)); return {us, ws, th, tpr: ws.filter(x => x > th).length / ws.length}; }
+let DETV = null;
+FX.detect = () => { const v = DETV;
+  return [
+    {name: ['Mean score (paper eq. 1)', '平均分數（論文式 1）'], tex: String.raw`\mathrm{Score}(x)=\frac{1}{${H('m', 'm')}\,${H('T', 'T')}}\sum_{t=1}^{${H('T', 'T')}}\sum_{\ell=1}^{${H('m', 'm')}}g_\ell(x_t,r_t)\qquad ${H('m', 'm')}=${ST.detM},\ ${H('T', 'T')}=${ST.detT}`,
+     role: ['Unwatermarked text: about ½. Watermarked: higher. Steps skipped by repeated context masking are left out.', '無浮水印約 ½，有浮水印較高。被重複上下文遮罩跳過的步驟不計。']},
+    {name: ['Weighted mean (Supp. A.2.1)', '加權平均（補充資料 A.2.1）'], tex: String.raw`\frac{1}{mT}\sum_{t}\sum_{\ell}${H('al', '\\alpha_\\ell')}\,g_{t,\ell},\qquad \sum_\ell ${H('al', '\\alpha_\\ell')}=m,\ \ ${H('al', '\\alpha_\\ell')}\propto 10\to1`,
+     role: ['Earlier layers carry more evidence, so they get larger weights (the paper uses a linear decay from 10 to 1).', '前面的層證據較多，權重較大（論文用 10 到 1 線性遞減）。']},
+    {name: ['Detection threshold & TPR', '偵測門檻與 TPR'], tex: String.raw`${H('th', '\\theta')}=Q_{0.99}\big(\{\mathrm{Score}(x):x\ \text{${T('unwatermarked', '無浮水印')}}\}\big),\quad ${H('tpr', '\\mathrm{TPR}')}=\frac{\#\{\mathrm{Score}>${H('th', '\\theta')}\}}{\#\,\text{${T('watermarked', '有浮水印')}}}` + (v ? String.raw`=${f2(v.tpr)}` : ''),
+     role: ['TPR @ FPR = 1%, measured empirically as in Methods. Only 1% of human (here: unwatermarked) texts may be flagged.', 'TPR @ FPR = 1%，照 Methods 的實證做法。人寫（本頁：無浮水印）的文字只允許 1% 被誤判。']},
+    {name: ['Frequentist z (Supp. A.3, Bernoulli)', '頻率學派 z（補充資料 A.3，Bernoulli）'], tex: String.raw`z=\frac{\sum g_{t,\ell}-mT/2}{\sqrt{mT/4}}=2\sqrt{${H('m', 'm')}${H('T', 'T')}}\,\big(\mathrm{Score}-\tfrac12\big)`,
+     role: ['Under “no watermark” every g is a fair coin, so the sum is Binomial(mT, ½); the paper computes an exact p-value. Higher temperature → larger Score − ½ → larger z for the same T.', '在「沒有浮水印」下每個 g 是公平硬幣，總和服從 Binomial(mT, ½)；論文算精確 p 值。溫度越高 → Score − ½ 越大 → 同樣的 T 下 z 越大。']},
+    {name: ['Bayesian score (Supp. A.4, paper default; not run here)', '貝氏分數（補充資料 A.4，論文預設；本頁未實作）'], tex: String.raw`P(w\mid g)=\sigma\!\Big(\log\frac{P(g\mid w)}{P(g\mid\bar w)}+\log\frac{P(w)}{1-P(w)}\Big),\quad P(g\mid\bar w)=\prod_{t,\ell}f_g(g_{t,\ell})`,
+     role: ['P(g | w) is learned from labelled data: a logistic regression predicts, from earlier layers\' g-values, whether this layer\'s match had two different players. It learns to ignore weak late layers, so it never gets worse as m grows.', 'P(g | w) 從有標記的資料學習：用前面幾層的 g 值，以邏輯迴歸預測這一層的比賽是否有兩個不同的參賽者。它會學著忽略後面較弱的層，所以 m 變大也不會變差。']}
+  ]; };
+function detView(){
+  $('#det-Tv').textContent = ST.detT; $('#det-mv').textContent = ST.detM;
+  detData(d => {
+    if (d.m !== ST.detM) return;
+    const alpha = ST.detScore === 'wmean' ? detAlpha(d.m) : new Array(d.m).fill(1);
+    const v = tprAt(d, ST.detT, alpha); DETV = v;
+    /* histogram */
+    const all = v.us.concat(v.ws), lo = Math.min(...all), hi = Math.max(...all), nb = 32, bw = (hi - lo) / nb || 1;
+    const hU = new Array(nb).fill(0), hW = new Array(nb).fill(0);
+    v.us.forEach(x => hU[Math.min(nb - 1, Math.floor((x - lo) / bw))]++); v.ws.forEach(x => hW[Math.min(nb - 1, Math.floor((x - lo) / bw))]++);
+    const fU = hU.map(c => c / v.us.length), fW = hW.map(c => c / v.ws.length), ym = Math.max(...fU, ...fW);
+    const X0 = 40, X1 = 585, Y0 = 190, Y1 = 26, sx = x => X0 + (x - lo) / (hi - lo || 1) * (X1 - X0), sy = f => Y0 - f / ym * (Y0 - Y1);
+    let s = tx(X0, 14, T(`Score distribution at T = ${ST.detT}`, `T = ${ST.detT} 時的分數分布`), {fs: 11, w: 600, sans: true, c: '#AEB7CA', lk: 'T'});
+    s += `<line x1="${X0}" y1="${Y0}" x2="${X1}" y2="${Y0}" stroke="#2F3A50"/>`;
+    for (let b = 0; b < nb; b++) { const x = sx(lo + b * bw), w = Math.max(1, sx(lo + (b + 1) * bw) - x - 1);
+      s += `<rect x="${x}" y="${sy(fU[b])}" width="${w}" height="${Y0 - sy(fU[b])}" fill="#7C869C" opacity=".75"/>`;
+      s += `<rect x="${x}" y="${sy(fW[b])}" width="${w}" height="${Y0 - sy(fW[b])}" fill="#8CB8FF" opacity=".6"/>`; }
+    const xt = sx(v.th); s += `<line x1="${xt}" y1="${Y1 - 6}" x2="${xt}" y2="${Y0}" stroke="#F4C26B" stroke-width="2" stroke-dasharray="5 3" data-link="th"/>` + tx(xt + 4, Y1, 'θ = ' + f3(v.th), {fs: 10.5, c: '#F4C26B', lk: 'th'});
+    if (lo <= 0.5 && hi >= 0.5) s += `<line x1="${sx(0.5)}" y1="${Y0}" x2="${sx(0.5)}" y2="${Y0 + 5}" stroke="#AEB7CA"/>` + tx(sx(0.5), Y0 + 17, '0.5', {a: 'middle', fs: 10, c: '#AEB7CA'});
+    s += tx(X0, Y0 + 17, f3(lo), {fs: 10, c: '#7C869C'}) + tx(X1, Y0 + 17, f3(hi), {a: 'end', fs: 10, c: '#7C869C'});
+    $('#det-hist').innerHTML = s;
+    /* TPR vs length */
+    const Ts = []; for (let t = 25; t <= DET.TMAX; t += 25) Ts.push(t);
+    const tprs = Ts.map(t => tprAt(d, t, alpha).tpr);
+    const cx = t => 50 + (t - 25) / (DET.TMAX - 25) * 520, cy = y => 170 - y * 140;
+    let c = tx(50, 14, T('TPR @ FPR = 1% vs number of tokens (cf. paper Fig. 3a)', 'TPR @ FPR = 1% 對 token 數（對照論文圖 3a）'), {fs: 11, w: 600, sans: true, c: '#AEB7CA'});
+    [0, 0.5, 1].forEach(y => { c += `<line x1="50" y1="${cy(y)}" x2="570" y2="${cy(y)}" stroke="#232B3B"/>` + tx(44, cy(y) + 4, y.toFixed(1), {a: 'end', fs: 10, c: '#7C869C'}); });
+    Ts.forEach(t => { if (t % 100 === 0 || t === 25) c += tx(cx(t), 188, String(t), {a: 'middle', fs: 10, c: '#7C869C'}); });
+    c += `<polyline points="${Ts.map((t, i) => cx(t) + ',' + cy(tprs[i])).join(' ')}" fill="none" stroke="#8CB8FF" stroke-width="2"/>`;
+    c += Ts.map((t, i) => `<circle cx="${cx(t)}" cy="${cy(tprs[i])}" r="${t === ST.detT ? 5 : 2.5}" fill="${t === ST.detT ? '#F4C26B' : '#8CB8FF'}"${t === ST.detT ? ' data-link="tpr"' : ''}/>`).join('');
+    $('#det-curve').innerHTML = c;
+    /* per-layer mean g on watermarked texts */
+    const lm = new Array(d.m).fill(0); let cnt = 0;
+    d.W.forEach(o => { for (let t = 0; t < ST.detT; t++) { if (o[t * d.m] === 255) continue; cnt++; for (let l = 0; l < d.m; l++) lm[l] += o[t * d.m + l]; } });
+    lm.forEach((_, l) => lm[l] /= cnt || 1);
+    const top = Math.max(0.56, ...lm) + 0.01, by = y => 145 - (y - 0.45) / (top - 0.45) * 120, bwid = 520 / d.m;
+    let L = tx(50, 14, T('Mean g-value of watermarked tokens, per layer ℓ', '有浮水印 token 的平均 g 值，依層 ℓ'), {fs: 11, w: 600, sans: true, c: '#AEB7CA', lk: 'm'});
+    L += `<line x1="50" y1="${by(0.5)}" x2="570" y2="${by(0.5)}" stroke="#7C869C" stroke-dasharray="4 3"/>` + tx(46, by(0.5) + 4, '0.5', {a: 'end', fs: 10, c: '#7C869C'});
+    lm.forEach((y, l) => { const x = 50 + l * bwid; L += `<rect x="${x + 1}" y="${Math.min(by(y), by(0.5))}" width="${Math.max(1, bwid - 2)}" height="${Math.abs(by(0.5) - by(y))}" fill="${alpha[l] > 1.05 ? '#8CB8FF' : '#3B5E99'}" data-tip="ℓ = ${l + 1}: mean g = ${f3(y)}${ST.detScore === 'wmean' ? '<br>α = ' + f2(alpha[l]) : ''}"/>`;
+      if (d.m <= 10 || (l + 1) % 5 === 0 || l === 0) L += tx(x + bwid / 2, 162, String(l + 1), {a: 'middle', fs: 9.5, c: '#7C869C'}); });
+    L += tx(570, by(top - 0.005) + 4, f3(top - 0.01), {a: 'end', fs: 10, c: '#7C869C'});
+    $('#det-layers').innerHTML = L;
+    const meanW = v.ws.reduce((a, b) => a + b, 0) / v.ws.length, meanU = v.us.reduce((a, b) => a + b, 0) / v.us.length;
+    $('#det-scores').innerHTML = stat([
+      ['TPR @ 1%', f2(v.tpr), T(`${Math.round(v.tpr * DET.NW)} of ${DET.NW} caught`, `${DET.NW} 段抓到 ${Math.round(v.tpr * DET.NW)} 段`), v.tpr > 0.9 ? '#5FD3A0' : v.tpr > 0.5 ? '#F4C26B' : '#FF7B8B', 'tpr'],
+      [T('threshold θ', '門檻 θ'), f3(v.th), '', '#F4C26B', 'th'],
+      [T('mean score', '平均分數'), f3(meanW), T(`unwatermarked ${f3(meanU)}`, `無浮水印 ${f3(meanU)}`), '#8CB8FF'],
+      [T('typical z', '典型 z'), f2(2 * Math.sqrt(d.m * ST.detT) * (meanW - 0.5)), T('mean score, no masking', '用平均分數，未扣遮罩')]]);
+    $('#det-note').innerHTML = T(`Temperature ${ST.detTau}: each watermarked step lifts the mean g only to ≈ ${f3(meanW)}. With ${ST.detT} tokens × ${d.m} layers that is ${v.tpr > 0.9 ? 'plenty' : 'not yet enough'} to separate the two groups at FPR 1%.`,
+      `溫度 ${ST.detTau}：每個有浮水印的步驟只把平均 g 拉到約 ${f3(meanW)}。${ST.detT} 個 token × ${d.m} 層的證據，${v.tpr > 0.9 ? '已足以' : '還不足以'}在 FPR 1% 下把兩群分開。`);
+    paintLinks($('#detect')); drawFx('detect');
+  });
+}
+let detTimer = 0;
+const detSoon = () => { clearTimeout(detTimer); detTimer = setTimeout(detView, 120); };
+$('#det-T').addEventListener('input', e => { ST.detT = +e.target.value; $('#det-Tv').textContent = ST.detT; detSoon(); });
+$('#det-m').addEventListener('input', e => { ST.detM = +e.target.value; $('#det-mv').textContent = ST.detM; detSoon(); });
+segBind('det-tau', 'detTau', detSoon, true);
+segBind('det-score', 'detScore', detSoon);
+
+/* ============================ 07 speculative sampling ============================ */
+FX.spec = () => [
+  {name: ['Speculative sampling: accept or resample', '推測取樣：接受或重抽'], tex: String.raw`\Pr[\text{${T('accept', '接受')}}\ \tilde x]=\min\!\Big(1,\frac{${H('q', 'q')}(\tilde x)}{${H('p', 'p')}(\tilde x)}\Big),\qquad \text{${T('else', '否則')}}\ x\sim\big(${H('q', 'q')}-${H('p', 'p')}\big)_+`,
+   role: ['p = draft model, q = target model. The output follows q exactly (Supplementary Theorem 36). The acceptance rate sets the speed.', 'p＝草稿模型，q＝目標模型。輸出完全服從 q（補充資料定理 36）。接受率決定速度。']},
+  {name: ['High-detectability (Algorithm 5)', '高可偵測性（演算法 5）'], tex: String.raw`${H('p', 'p')}\to p_{\mathrm{wm}}(\cdot;${H('k1', 'k')}),\quad ${H('q', 'q')}\to q_{\mathrm{wm}}(\cdot;${H('k1', 'k')})`,
+   role: ['Watermark both models with the same key, then run ordinary speculative sampling. Equivalent to watermarking the target directly (Theorem 38): detection unchanged, but the acceptance rate can only drop (Theorem 39). Needs the vectorised tournament.', '兩個模型都用同一把金鑰加浮水印，再跑一般的推測取樣。等同直接對目標模型加浮水印（定理 38）：偵測不變，但接受率只會下降（定理 39）。需要向量化的錦標賽。']},
+  {name: ['Fast (Algorithm 6)', '快速（演算法 6）'], tex: String.raw`\text{${T('draft', '草稿')}}: p_{\mathrm{wm}}(\cdot;${H('kD', 'k_D')}),\quad \text{${T('target / resample', '目標／重抽')}}: q_{\mathrm{wm}}(\cdot;${H('kT', 'k_T')})`,
+   role: ['Two keys. If the sampler is single-token non-distortionary, the acceptance rate is preserved, but each token may carry either key, so the detector must check both and loses some power. A learned Bayesian score recovers part of it (Supp. I.5.2).', '兩把金鑰。只要取樣器是單 token 無失真，接受率就不變；但每個 token 可能帶任一把金鑰的浮水印，偵測時兩把都要檢查，偵測力略降。學習式貝氏分數能補回一部分（補充資料 I.5.2）。']}
+];
+function specView(){
+  const fast = ST.specAlg === 'fast', kd = fast ? 'k_D' : 'k', kt = fast ? 'k_T' : 'k', kdL = fast ? 'kD' : 'k1', ktL = fast ? 'kT' : 'k1';
+  const box = (x, y, w, h, l1, l2, c = '#2F3A50', link = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="#161D2B" stroke="${c}"${lk(link)}/>` + tx(x + w / 2, y + (l2 ? h / 2 - 3 : h / 2 + 4), l1, {a: 'middle', fs: 12, w: 600, sans: true}) + (l2 ? tx(x + w / 2, y + h / 2 + 13, l2, {a: 'middle', fs: 10.5, c: '#AEB7CA'}) : '');
+  let s = `<defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#7C869C"/></marker></defs>`;
+  s += box(20, 20, 170, 50, T('draft model p', '草稿模型 p'), 'Gemma 2B-IT', '#3B5E99', 'p');
+  s += tx(200, 36, T('watermark key', '浮水印金鑰'), {fs: 10, c: '#7C869C', sans: true}) + `<rect x="200" y="42" width="54" height="22" rx="4" fill="#2A2314" stroke="#7A6230" data-link="${kdL}"/>` + tx(227, 57, kd, {a: 'middle', fs: 12, w: 700, c: '#F4C26B', lk: kdL});
+  ['x̃₁', 'x̃₂', 'x̃₃'].forEach((t, i) => { s += `<rect x="${290 + i * 70}" y="30" width="58" height="30" rx="5" fill="#16233D" stroke="#8CB8FF"/>` + tx(319 + i * 70, 50, t, {a: 'middle', fs: 13}); });
+  s += tx(290, 20, T('3 lookahead tokens', '3 個前瞻 token'), {fs: 10, c: '#7C869C', sans: true});
+  s += `<line x1="400" y1="62" x2="400" y2="110" stroke="#7C869C" stroke-width="1.4" marker-end="url(#ah2)"/>`;
+  s += box(300, 112, 200, 50, T('target model q', '目標模型 q'), T('one parallel pass', '一次平行計算'), '#3B5E99', 'q');
+  s += tx(510, 128, T('key', '金鑰'), {fs: 10, c: '#7C869C', sans: true}) + `<rect x="510" y="134" width="54" height="22" rx="4" fill="#2A2314" stroke="#7A6230" data-link="${ktL}"/>` + tx(537, 149, kt, {a: 'middle', fs: 12, w: 700, c: '#F4C26B', lk: ktL});
+  s += `<line x1="350" y1="164" x2="230" y2="208" stroke="#5FD3A0" stroke-width="1.4" marker-end="url(#ah2)"/><line x1="450" y1="164" x2="470" y2="208" stroke="#FF7B8B" stroke-width="1.4" marker-end="url(#ah2)"/>`;
+  s += box(110, 210, 230, 50, T('accept with min(1, q/p)', '以 min(1, q/p) 接受'), T('keep the draft token', '保留草稿 token'), '#2E6B52');
+  s += box(370, 210, 210, 50, T('reject → resample', '拒絕 → 重抽'), `(q − p)₊ · ${T('key', '金鑰')} ${kt}`, '#7A3340');
+  const svg = $('#spec-svg'); svg.innerHTML = s; paintLinks(svg);
+  const row = (a, b, c) => `<tr><td>${a}</td><td>${b}</td></tr>`;
+  $('#spec-table').innerHTML = `<thead><tr><th>${T('Wish', '願望')}</th><th>${fast ? T('Fast', '快速') : T('High-detectability', '高可偵測性')}</th></tr></thead><tbody>`
+    + row(T('non-distortionary', '無失真'), '✓')
+    + row(T('acceptance rate (speed)', '接受率（速度）'), fast ? '✓ ' + T('(needs single-token non-distortion)', '（需單 token 無失真）') : '✗ ' + T('may drop', '可能下降'))
+    + row(T('detectability', '可偵測性'), fast ? '✗ ' + T('may drop (two keys)', '可能下降（兩把金鑰）') : '✓ ' + T('same as watermarking q directly', '等同直接對 q 加浮水印')) + '</tbody>';
+  $('#spec-note').innerHTML = fast ? T('Use when latency matters most. The paper\'s experiment uses this one with non-distortionary SynthID-Text: the acceptance rate is almost unchanged.', '延遲最重要時用這個。論文實驗用它搭配無失真 SynthID-Text：接受率幾乎不變。')
+    : T('Use when detection matters most. It needs the watermarked probabilities themselves, not just samples, hence the vectorised tournament.', '偵測最重要時用這個。它需要加浮水印後的機率本身（不只是樣本），所以要用向量化的錦標賽。');
+  FXA.spec = fast ? 2 : 1; drawFx('spec');
+}
+segBind('spec-alg', 'specAlg', specView);
+
+/* ============================ 08 results ============================ */
+FX.results = () => [
+  {name: ['Latency overhead', '延遲增加'], tex: String.raw`\frac{15.615-15.527}{15.527}=0.57\%\quad(\text{Gumbel }0.26\%,\ \text{Soft Red List }0.28\%)`,
+   role: ['Gemma 7B-IT on 4 TPU v5e, 30-layer tournament. The watermark\'s cost is constant, so it shrinks relative to bigger models.', 'Gemma 7B-IT、4 顆 TPU v5e、30 層錦標賽。浮水印成本固定，模型越大相對越小。']},
+  {name: ['Live Gemini experiment', 'Gemini 線上實驗'], tex: String.raw`\Delta\,\text{thumbs-up}=+0.01\%,\quad \Delta\,\text{thumbs-down}=-0.02\%\quad(\approx 2\times10^{7}\ \text{${T('responses', '則回應')}})`,
+   role: ['Both differences are not statistically significant and lie within the 95% confidence intervals.', '兩個差異都不顯著，落在 95% 信賴區間內。']},
+  {name: ['Paper settings', '論文設定'], tex: String.raw`H=4,\ m=30,\ N=2,\ f_g=\mathrm{Bernoulli}(0.5),\ K=1,\ \text{top-}k=100`,
+   role: ['Default configuration of non-distortionary SynthID-Text in all experiments, with the Bayesian scoring function.', '所有實驗中無失真 SynthID-Text 的預設設定，搭配貝氏評分函數。']}
+];
+
+/* ============================ language, toc, boot ============================ */
+function renderAll(){ whyView(); lmView(); seedView(); gView(); tourView(); ndView(); specView(); drawFx('why'); drawFx('results'); detView(); }
+function setLang(l){ lang = l; document.documentElement.dataset.lang = l; document.documentElement.lang = l === 'zh' ? 'zh-Hant' : 'en';
+  $('#lang-zh').setAttribute('aria-pressed', l === 'zh'); $('#lang-en').setAttribute('aria-pressed', l === 'en');
+  try { localStorage.setItem('synthid-lang', l); } catch (e) {}
+  const st = T('Drag to resize · arrow keys · double-click to reset', '拖曳調整寬度 · 方向鍵微調 · 雙擊還原'); splitEl.title = st; splitEl.setAttribute('aria-label', st);
+  if (BOOTED) renderAll(); }
+let BOOTED = false;
+/* Drag the divider (or focus it and use the arrow keys) to change the formula / report width ratio; double-click resets. Same as luna_v3. */
+const splitEl = $('#split'), shellEl = splitEl.parentElement, SPLIT_DEF = 42;
+let splitPct = SPLIT_DEF;
+const splitBounds = w => [Math.max(20, 300 / w * 100), Math.min(75, 100 - 380 / w * 100)];
+function setSplit(p, save){
+  const cs = getComputedStyle(shellEl), w = shellEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 18, [lo, hi] = splitBounds(w);
+  splitPct = lo > hi ? SPLIT_DEF : Math.min(hi, Math.max(lo, p));
+  shellEl.style.setProperty('--split', splitPct.toFixed(2) + 'fr'); shellEl.style.setProperty('--rest', (100 - splitPct).toFixed(2) + 'fr');
+  splitEl.setAttribute('aria-valuenow', Math.round(splitPct)); splitEl.setAttribute('aria-valuemin', Math.round(lo)); splitEl.setAttribute('aria-valuemax', Math.round(hi));
+  if (save) { try { localStorage.setItem('synthid-split', splitPct.toFixed(2)); } catch (e) {} }
+}
+/* while dragging only the divider moves (a transform, no layout); the new ratio is applied on release */
+let splitGeo = null, splitNext = 0;
+splitEl.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); splitEl.setPointerCapture(e.pointerId); splitEl.classList.add('drag'); document.body.classList.add('splitting');
+  const r = shellEl.getBoundingClientRect(), cs = getComputedStyle(shellEl), pl = parseFloat(cs.paddingLeft), w = r.width - pl - parseFloat(cs.paddingRight) - 18, [lo, hi] = splitBounds(w);
+  splitGeo = {x0: r.left + pl + 9, w, lo, hi}; splitNext = splitPct; });
+splitEl.addEventListener('pointermove', e => { if (!splitGeo) return; const g = splitGeo;
+  splitNext = g.lo > g.hi ? splitPct : Math.min(g.hi, Math.max(g.lo, (e.clientX - g.x0) / g.w * 100));
+  splitEl.style.transform = 'translateX(' + ((splitNext - splitPct) / 100 * g.w).toFixed(1) + 'px)'; });
+const splitEnd = () => { if (!splitGeo) return; splitGeo = null; splitEl.classList.remove('drag'); document.body.classList.remove('splitting'); splitEl.style.transform = ''; setSplit(splitNext, true); };
+splitEl.addEventListener('pointerup', splitEnd); splitEl.addEventListener('pointercancel', splitEnd);
+splitEl.addEventListener('dblclick', () => setSplit(SPLIT_DEF, true));
+splitEl.addEventListener('keydown', e => { const d = {ArrowLeft: -2, ArrowRight: 2}[e.key]; if (d) { e.preventDefault(); setSplit(splitPct + d, true); } else if (e.key === 'Home') { e.preventDefault(); setSplit(SPLIT_DEF, true); } });
+try { const s = parseFloat(localStorage.getItem('synthid-split')); if (s) splitPct = s; } catch (e) {}
+if (paneMq.matches) setSplit(splitPct, false);
+paneMq.addEventListener('change', () => { if (paneMq.matches) setSplit(splitPct, false); });
+addEventListener('resize', () => { if (paneMq.matches) setSplit(splitPct, false); });
+$('#lang-zh').addEventListener('click', () => setLang('zh'));
+$('#lang-en').addEventListener('click', () => setLang('en'));
+document.addEventListener('keydown', e => { if (e.key === '`' && !/input|textarea/i.test(e.target.tagName)) setLang(lang === 'zh' ? 'en' : 'zh'); });
+/* scroll spy: highlight the toc entry and the formula group of the section in view */
+let curSec = null;
+function spy(){
+  const line = innerHeight * 0.35; let cur = 'top';
+  ['top'].concat(SECS).forEach(id => { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top < line) cur = id; });
+  if (cur === curSec) return; curSec = cur;
+  /* scroll the toc strip sideways only: scrollIntoView would also nudge the page and make scrolling jerk */
+  const toc = $('#toc');
+  $$('#toc a').forEach(a => { const on = a.getAttribute('href') === '#' + cur; a.classList.toggle('on', on);
+    if (on && (a.offsetLeft < toc.scrollLeft || a.offsetLeft + a.offsetWidth > toc.scrollLeft + toc.clientWidth)) toc.scrollLeft = a.offsetLeft - 20; });
+  $$('.fg').forEach(g => g.classList.toggle('on', g.dataset.sec === cur));
+  const g = $('#fg-' + cur), pane = $('#fpane');
+  if (g && paneMq.matches && !pane.matches(':hover')) pane.scrollTo({top: g.offsetTop - 10, behavior: 'instant'});
+}
+addEventListener('scroll', () => requestAnimationFrame(spy), {passive: true});
+new ResizeObserver(() => document.documentElement.style.setProperty('--bar-h', $('#bar').offsetHeight + 'px')).observe($('#bar'));
+window.__katexReady = () => { $$('.tex, .sym-details').forEach(t => { delete t.dataset.key; }); SECS.forEach(drawFx); };
+(function boot(){ let l = 'zh'; try { l = localStorage.getItem('synthid-lang') || 'zh'; } catch (e) {}
+  buildPane(); setLang(l); BOOTED = true; renderAll(); spy(); })();
+</script>
+</body>
+</html>
