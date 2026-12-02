@@ -219,13 +219,13 @@ footer{border-top:1px solid var(--rule);padding-block:28px 48px;font-size:12.5px
 .slide{position:relative;aspect-ratio:4/3;width:100%;overflow:hidden;margin:0;scroll-margin-top:var(--bar-h)}
 .slide+.slide{border-top:1px solid var(--rule);margin-top:14px;padding-top:0}
 .slide+.fx-slot+.slide{border-top:1px solid var(--rule);margin-top:14px}
-.sin{position:absolute;left:0;top:0;width:1024px;height:768px;transform-origin:0 0;transform:scale(var(--s,.5));box-sizing:border-box;padding:40px 56px 34px;display:flex;flex-direction:column;font-size:18px}
+.sin{position:absolute;left:0;top:0;width:1024px;height:768px;transform-origin:0 0;transform:scale(var(--s,.5));box-sizing:border-box;padding:30px 56px 34px;display:flex;flex-direction:column;font-size:18px}
 .slide::after{content:attr(data-n);position:absolute;right:14px;bottom:8px;font:600 11px var(--mono);color:var(--muted)}
 .title-slide .sin{justify-content:center;padding-inline:80px}
 .title-slide h1{font-size:76px;margin:0 0 14px;line-height:1.08}
 .big{font-size:28px;line-height:1.5;color:var(--ink-2);margin:0 0 18px}
 .big b{color:var(--ink)}
-.s-head{display:flex;gap:18px;align-items:flex-start;margin:0 0 20px}
+.s-head{display:flex;gap:18px;align-items:flex-start;margin:0 0 14px}
 .s-head .sec-num{font-size:44px;line-height:1}
 .slide h2{font-size:36px;line-height:1.2;margin:0}
 .take{color:var(--warm);font-size:21px;margin:8px 0 0;font-weight:500}
@@ -233,13 +233,24 @@ footer{border-top:1px solid var(--rule);padding-block:28px 48px;font-size:12.5px
 .pts{font-size:24px;line-height:1.7;padding-left:28px;margin:18px 0}
 .pts li{margin:4px 0}
 .pts.small{font-size:17px;color:var(--ink-2);margin:12px 0 0}
-.sin .figure{margin:0;flex:0 1 auto;min-height:0}
+.sin .figure{margin:0;flex:none;zoom:var(--fz,1.45)}
 .sin .note{font-size:15px}
 .sin svg.stage{max-height:400px;margin-inline:auto}
-.sin #tour-svg{max-height:330px}
-.sin #det-hist,.sin #det-curve,.sin #det-layers{max-height:300px}
-.sin #spec-svg{max-height:330px}
+.sin #tour-svg{max-height:225px}
+.sin #det-hist{max-height:125px}
+.sin #det-curve{max-height:98px}
+.sin #det-layers{max-height:62px;margin-top:4px}
+.sin #spec-svg{max-height:210px}
 .slide svg.dv[hidden]{display:none!important}
+/* toy demos: figure on top, inputs below (two columns: controls | readouts) */
+.sin .demo{grid-template-columns:1fr}
+.sin .demo-vis{border-right:0;border-bottom:1px solid var(--rule)}
+.sin .demo-side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 26px;align-items:start}
+.sin .demo-side>.note,.sin .demo-side>.busy:not(:empty),.sin .demo-side>.tablewrap{grid-column:1/-1}
+.sin .demo-side>.btns{grid-column:1/-1}
+.sin .demo-side:not(:has(.scores))>.ctrls{grid-column:1/-1}
+/* with the demos enlarged, a few long notes do not fit a slide; the full version keeps them */
+.sin #g-note,.sin #nd-note{display:none}
 .cards3,.cards2,.kpis{display:grid;gap:18px;margin:12px 0 18px}
 .cards3,.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
 .cards2{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -352,9 +363,6 @@ footer{border-top:1px solid var(--rule);padding-block:28px 48px;font-size:12.5px
       </div>
     </div>
   </div>
-  <ul class="pts small">
-    <li><span lang="en">Lower entropy: bigger models, RLHF, low temperature, small top-k</span><span lang="zh">熵變低的原因：較大的模型、RLHF、低溫、小 top-k</span></li>
-  </ul>
 </div></section>
 
 <!-- ===== 02 seed ===== -->
@@ -379,9 +387,6 @@ footer{border-top:1px solid var(--rule);padding-block:28px 48px;font-size:12.5px
       </div>
     </div>
   </div>
-  <ul class="pts small">
-    <li><span lang="en">Window seen before → skip the watermark at that step (repeated context masking)</span><span lang="zh">視窗出現過 → 這一步不加浮水印（重複上下文遮罩）</span></li>
-  </ul>
 </div></section>
 
 <!-- ===== 03 g-values ===== -->
@@ -471,48 +476,63 @@ footer{border-top:1px solid var(--rule);padding-block:28px 48px;font-size:12.5px
 <!-- ===== 06 detection ===== -->
 <div class="fx-slot" data-sec="detect"></div>
 <section class="slide" id="detect" data-sec="detect"><div class="sin">
-  <div class="s-head"><span class="sec-num">06</span><div><h2><span lang="en">Detect: is the mean g above the threshold?</span><span lang="zh">偵測：平均 g 值高於門檻嗎？</span> <span class="stage-tag"><span lang="en">part 3</span><span lang="zh">元件 3</span></span></h2><p class="take"><span lang="en">Longer text and higher entropy → easier</span><span lang="zh">文字越長、熵越高 → 越好抓</span></p></div></div>
+  <div class="s-head"><span class="sec-num">06</span><div><h2><span lang="en">Detect: is the mean g above the threshold?</span><span lang="zh">偵測：平均 g 值高於門檻嗎？</span> <span class="stage-tag"><span lang="en">part 3</span><span lang="zh">元件 3</span></span></h2><p class="take"><span lang="en">Threshold = 99th percentile of unwatermarked scores</span><span lang="zh">門檻＝無浮水印分數的第 99 百分位</span></p></div></div>
   <div class="figure">
     <div class="fig-head"><p class="fig-title"><span lang="en">120 watermarked vs 300 unwatermarked toy texts</span><span lang="zh">120 段有浮水印 vs 300 段無浮水印的玩具文字</span></p><span class="badge">TOY</span></div>
     <div class="demo">
-      <div class="demo-vis">
-        <div class="seg" id="det-view" style="margin-bottom:8px"><button type="button" data-v="hist" aria-pressed="true"><span lang="en">score distribution</span><span lang="zh">分數分布</span></button><button type="button" data-v="curve" aria-pressed="false"><span lang="en">TPR vs length</span><span lang="zh">TPR 對長度</span></button><button type="button" data-v="layers" aria-pressed="false"><span lang="en">g per layer</span><span lang="zh">每層 g 值</span></button></div>
-        <svg class="stage dv" id="det-hist" data-v="hist" viewBox="0 0 600 230"></svg>
-        <svg class="stage dv" id="det-curve" data-v="curve" viewBox="0 0 600 200" hidden></svg>
-        <svg class="stage dv" id="det-layers" data-v="layers" viewBox="0 0 600 170" hidden></svg>
-      </div>
+      <div class="demo-vis"><svg class="stage" id="det-hist" viewBox="0 0 600 230"></svg><div class="legend"><span><span class="sw" style="background:#7C869C"></span><span lang="en">unwatermarked</span><span lang="zh">無浮水印</span></span><span><span class="sw" style="background:#8CB8FF"></span><span lang="en">watermarked</span><span lang="zh">有浮水印</span></span><span><span class="sw" style="background:#F4C26B"></span><span lang="en">threshold (FPR 1%)</span><span lang="zh">門檻（FPR 1%）</span></span></div></div>
       <div class="demo-side">
         <div class="ctrls">
           <div class="ctrl-row" data-fx="detect:0" data-link="T"><label class="ctrl-lab" for="det-T"><span lang="en">length T</span><span lang="zh">長度 T</span></label><input type="range" id="det-T" min="25" max="300" step="25" value="100"><span class="kval" id="det-Tv"></span></div>
           <div class="ctrl-row" data-fx="detect:0" data-link="m"><label class="ctrl-lab" for="det-m"><span lang="en">layers m</span><span lang="zh">層數 m</span></label><input type="range" id="det-m" min="1" max="30" value="30"><span class="kval" id="det-mv"></span></div>
+          <p class="busy" id="det-busy"></p>
+        </div>
+        <div class="scores" id="det-scores"></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section class="slide" id="detect-b" data-sec="detect"><div class="sin">
+  <div class="s-head"><span class="sec-num">06</span><div><h2><span lang="en">Longer text, higher entropy → easier</span><span lang="zh">文字越長、熵越高 → 越好抓</span></h2><p class="take"><span lang="en">Same toy texts as the previous slide</span><span lang="zh">和上一張同一批玩具文字</span></p></div></div>
+  <div class="figure">
+    <div class="fig-head"><p class="fig-title"><span lang="en">TPR @ FPR = 1% vs length · mean g per layer</span><span lang="zh">TPR @ FPR = 1% 對長度 · 每層平均 g</span></p><span class="badge">TOY</span></div>
+    <div class="demo">
+      <div class="demo-vis"><svg class="stage" id="det-curve" viewBox="0 0 600 200"></svg><svg class="stage" id="det-layers" viewBox="0 0 600 170"></svg></div>
+      <div class="demo-side">
+        <div class="ctrls">
           <div class="ctrl-row" data-fx="detect:3" data-link="tauD"><span class="ctrl-lab"><span lang="en">temperature</span><span lang="zh">溫度</span></span><div class="seg" id="det-tau"><button type="button" data-v="0.5" aria-pressed="false">0.5</button><button type="button" data-v="0.7" aria-pressed="true">0.7</button><button type="button" data-v="1" aria-pressed="false">1.0</button></div></div>
           <div class="ctrl-row" data-fx="detect:1" data-link="al"><span class="ctrl-lab"><span lang="en">score</span><span lang="zh">評分</span></span><div class="seg" id="det-score"><button type="button" data-v="mean" aria-pressed="true"><span lang="en">mean</span><span lang="zh">平均</span></button><button type="button" data-v="wmean" aria-pressed="false"><span lang="en">weighted</span><span lang="zh">加權</span></button></div></div>
         </div>
-        <p class="busy" id="det-busy"></p>
-        <div class="scores" id="det-scores"></div>
         <p class="note" id="det-note"></p>
       </div>
     </div>
-    <div class="legend"><span><span class="sw" style="background:#7C869C"></span><span lang="en">unwatermarked</span><span lang="zh">無浮水印</span></span><span><span class="sw" style="background:#8CB8FF"></span><span lang="en">watermarked</span><span lang="zh">有浮水印</span></span><span><span class="sw" style="background:#F4C26B"></span><span lang="en">threshold (FPR 1%)</span><span lang="zh">門檻（FPR 1%）</span></span></div>
   </div>
 </div></section>
 
 <!-- ===== 07 speculative ===== -->
 <div class="fx-slot" data-sec="spec"></div>
 <section class="slide" id="spec" data-sec="spec"><div class="sin">
-  <div class="s-head"><span class="sec-num">07</span><div><h2><span lang="en">Fast enough for production: + speculative sampling</span><span lang="zh">上線夠快：搭配推測取樣</span></h2><p class="take"><span lang="en">Two algorithms, each gives up one wish</span><span lang="zh">兩種演算法，各放棄一個願望</span></p></div></div>
+  <div class="s-head"><span class="sec-num">07</span><div><h2><span lang="en">Fast enough for production: + speculative sampling</span><span lang="zh">上線夠快：搭配推測取樣</span></h2><p class="take"><span lang="en">Draft Gemma 2B-IT proposes 3, target Gemma 7B-IT verifies</span><span lang="zh">草稿 Gemma 2B-IT 提議 3 個，目標 Gemma 7B-IT 檢查</span></p></div></div>
   <div class="figure">
-    <div class="fig-head"><p class="fig-title"><span lang="en">Draft Gemma 2B-IT proposes 3, target Gemma 7B-IT verifies</span><span lang="zh">草稿 Gemma 2B-IT 提議 3 個，目標 Gemma 7B-IT 檢查</span></p><span class="badge real">PAPER</span></div>
+    <div class="fig-head"><p class="fig-title"><span lang="en">Watermarked speculative sampling</span><span lang="zh">加浮水印的推測取樣</span></p><span class="badge real">PAPER</span></div>
     <div class="demo">
       <div class="demo-vis"><svg class="stage" id="spec-svg" viewBox="0 0 600 280"></svg></div>
       <div class="demo-side">
         <div class="ctrls">
           <div class="ctrl-row"><span class="ctrl-lab"><span lang="en">algorithm</span><span lang="zh">演算法</span></span><div class="seg" id="spec-alg"><button type="button" data-v="hd" aria-pressed="false" data-fx="spec:1"><span lang="en">high-detect.</span><span lang="zh">高可偵測性</span></button><button type="button" data-v="fast" aria-pressed="true" data-fx="spec:2"><span lang="en">fast</span><span lang="zh">快速</span></button></div></div>
         </div>
-        <div class="tablewrap"><table id="spec-table"></table></div>
         <p class="note" id="spec-note"></p>
       </div>
     </div>
+  </div>
+</div></section>
+
+<section class="slide" id="spec-b" data-sec="spec"><div class="sin">
+  <div class="s-head"><span class="sec-num">07</span><div><h2><span lang="en">Two algorithms, each gives up one wish</span><span lang="zh">兩種演算法，各放棄一個願望</span></h2><p class="take"><span lang="en">Switch the algorithm on the previous slide</span><span lang="zh">在上一張切換演算法</span></p></div></div>
+  <div class="figure">
+    <div class="fig-head"><p class="fig-title"><span lang="en">Non-distortion · speed · detectability</span><span lang="zh">無失真 · 速度 · 可偵測性</span></p><span class="badge real">PAPER</span></div>
+    <div style="padding:14px"><div class="tablewrap"><table id="spec-table"></table></div></div>
   </div>
 </div></section>
 
@@ -1124,15 +1144,15 @@ function setLang(l){ lang = l; document.documentElement.dataset.lang = l; docume
   if (BOOTED) renderAll(); }
 let BOOTED = false;
 /* Drag the divider (or focus it and use the arrow keys) to change the formula / report width ratio; double-click resets. Same as luna_v3. */
-const splitEl = $('#split'), shellEl = splitEl.parentElement, SPLIT_DEF = 42;
+const splitEl = $('#split'), shellEl = splitEl.parentElement, SPLIT_DEF = 0;  /* 0 = as narrow as allowed (setSplit clamps it to the minimum) */
 let splitPct = SPLIT_DEF;
 const splitBounds = w => [Math.max(20, 300 / w * 100), Math.min(75, 100 - 380 / w * 100)];
 function setSplit(p, save){
   const cs = getComputedStyle(shellEl), w = shellEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 18, [lo, hi] = splitBounds(w);
-  splitPct = lo > hi ? SPLIT_DEF : Math.min(hi, Math.max(lo, p));
+  splitPct = lo > hi ? 42 : Math.min(hi, Math.max(lo, p));
   shellEl.style.setProperty('--split', splitPct.toFixed(2) + 'fr'); shellEl.style.setProperty('--rest', (100 - splitPct).toFixed(2) + 'fr');
   splitEl.setAttribute('aria-valuenow', Math.round(splitPct)); splitEl.setAttribute('aria-valuemin', Math.round(lo)); splitEl.setAttribute('aria-valuemax', Math.round(hi));
-  if (save) { try { localStorage.setItem('synthid-split', splitPct.toFixed(2)); } catch (e) {} }
+  if (save) { try { localStorage.setItem('synthid-v2-split', splitPct.toFixed(2)); } catch (e) {} }
 }
 /* while dragging only the divider moves (a transform, no layout); the new ratio is applied on release */
 let splitGeo = null, splitNext = 0;
@@ -1146,7 +1166,7 @@ const splitEnd = () => { if (!splitGeo) return; splitGeo = null; splitEl.classLi
 splitEl.addEventListener('pointerup', splitEnd); splitEl.addEventListener('pointercancel', splitEnd);
 splitEl.addEventListener('dblclick', () => setSplit(SPLIT_DEF, true));
 splitEl.addEventListener('keydown', e => { const d = {ArrowLeft: -2, ArrowRight: 2}[e.key]; if (d) { e.preventDefault(); setSplit(splitPct + d, true); } else if (e.key === 'Home') { e.preventDefault(); setSplit(SPLIT_DEF, true); } });
-try { const s = parseFloat(localStorage.getItem('synthid-split')); if (s) splitPct = s; } catch (e) {}
+try { const s = parseFloat(localStorage.getItem('synthid-v2-split')); if (s) splitPct = s; } catch (e) {}
 if (paneMq.matches) setSplit(splitPct, false);
 paneMq.addEventListener('change', () => { if (paneMq.matches) setSplit(splitPct, false); });
 addEventListener('resize', () => { if (paneMq.matches) setSplit(splitPct, false); });
@@ -1185,8 +1205,7 @@ document.addEventListener('keydown', e => {
   SLIDES[j].scrollIntoView({behavior: 'smooth', block: 'start'});
 });
 /* detection: show one chart at a time */
-ST.detView = 'hist';
-segBind('det-view', 'detView', () => $$('#detect svg.dv').forEach(s => { s.hidden = s.dataset.v !== ST.detView; }));
+
 new ResizeObserver(() => document.documentElement.style.setProperty('--bar-h', $('#bar').offsetHeight + 'px')).observe($('#bar'));
 window.__katexReady = () => { $$('.tex, .sym-details').forEach(t => { delete t.dataset.key; }); SECS.forEach(drawFx); if (BOOTED) { curSec = null; spy(); } };
 (function boot(){ let l = 'zh'; try { l = localStorage.getItem('synthid-lang') || 'zh'; } catch (e) {}
