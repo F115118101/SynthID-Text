@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="zh-Hant" data-lang="zh">
+<html lang="en" data-lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>SynthID-Text：可擴展的 LLM 輸出浮水印 · 論文導讀</title>
 <!-- synthid.html — walkthrough of Dathathri et al., "Scalable watermarking for identifying large language model outputs" (Nature 634, 2024; CC BY 4.0).
-     Layout follows LUNA/web/luna_v3.html: formulas in a left pane, prose + widgets on the right, bilingual (中文 default, EN toggle).
+     Layout follows LUNA/web/luna_v3.html: formulas in a left pane, prose + widgets on the right, bilingual (EN default, 中文 toggle).
      One running example: the paper's Fig. 2 ("… my favourite tropical fruit is" → mango / lychee / papaya / durian).
      Every widget uses toy data (badge TOY); only the paper's settings and reported numbers are real.
      Widget <-> formula links: an element with data-link="k" lights up every element whose data-link contains k, including formula terms written as \htmlData{link=k}{…}. -->
@@ -218,7 +218,6 @@ footer{border-top:1px solid var(--rule);padding-block:28px 48px;font-size:12.5px
 <header class="bar" id="bar">
 <div class="bar-in">
   <span class="mark"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="mg" x1="0" x2="1"><stop offset="0" stop-color="#8CB8FF"/><stop offset="1" stop-color="#C2B4FF"/></linearGradient></defs><path d="M4 5h16M4 10h10M4 15h13M4 20h7" stroke="url(#mg)" stroke-width="2.4" stroke-linecap="round" fill="none"/><circle cx="19" cy="18" r="3.2" fill="#F4C26B"/></svg><span lang="en">SynthID-Text walkthrough</span><span lang="zh">SynthID-Text 論文導讀</span></span>
-  <a class="btn" href="../notes/SynthID_翻譯.md"><span lang="en">Chinese translation</span><span lang="zh">中文翻譯</span></a>
   <a class="btn" href="../notes/SynthID_概念與公式整理.md"><span lang="en">Concept notes</span><span lang="zh">概念與公式整理</span></a>
   <div class="seg" role="group" aria-label="Language"><button id="lang-zh" type="button">中文</button><button id="lang-en" type="button">EN</button></div>
 </div>
@@ -1126,7 +1125,7 @@ function spy(){
 addEventListener('scroll', () => requestAnimationFrame(spy), {passive: true});
 new ResizeObserver(() => document.documentElement.style.setProperty('--bar-h', $('#bar').offsetHeight + 'px')).observe($('#bar'));
 window.__katexReady = () => { $$('.tex, .sym-details').forEach(t => { delete t.dataset.key; }); SECS.forEach(drawFx); };
-(function boot(){ let l = 'zh'; try { l = localStorage.getItem('synthid-lang') || 'zh'; } catch (e) {}
+(function boot(){ let l = 'en'; try { l = localStorage.getItem('synthid-lang') || 'en'; } catch (e) {}
   buildPane(); setLang(l); BOOTED = true; renderAll(); spy(); })();
 </script>
 </body>
