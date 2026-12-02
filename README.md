@@ -7,6 +7,8 @@ Nature 634, 818–823 (2024). https://doi.org/10.1038/s41586-024-08025-4
 
 官方程式碼：https://github.com/google-deepmind/synthid-text
 
+線上版：https://f115118101.github.io/SynthID-Text/ （首頁是投影片版；[完整版](https://f115118101.github.io/SynthID-Text/web/synthid.html)）
+
 ## 內容
 
 | 檔案 | 說明 |
